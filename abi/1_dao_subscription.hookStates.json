@@ -1,0 +1,706 @@
+[
+  {
+    "name": "Subscription price",
+    "description": "SUB_PRICE: XAH price of a monthly DAO subscription. Written by Subscription on SET_SUB (PRICE, 8-byte big-endian drops, above zero and at most UINT64_MAX / 10). A payment must match this amount exactly (monthly) or 10 x this amount (annual). Zero means subscription sales are not set up.",
+    "selector": [
+      {
+        "type": "VarString",
+        "label": "Key",
+        "byteLength": 9,
+        "pattern": "SUB_PRICE",
+        "patternEncoding": "ascii",
+        "exclude": true
+      },
+      {
+        "type": "Null",
+        "label": "Padding",
+        "byteLength": 23,
+        "exclude": true
+      }
+    ],
+    "data": [
+      {
+        "type": "UInt64",
+        "label": "Price",
+        "endianness": "BE",
+        "description": "In drops (1 XAH = 1,000,000 drops). Stored as an 8-byte big-endian integer, not a serialized NativeAmount."
+      }
+    ]
+  },
+  {
+    "name": "Subscription duration",
+    "description": "SUB_DUR: how long a monthly subscription lasts. Written by Subscription on SET_SUB (DUR). ISSUE and buy/renew extend the expiry by this many seconds (one year for the annual tier), capped at now + 2 years.",
+    "selector": [
+      {
+        "type": "VarString",
+        "label": "Key",
+        "byteLength": 7,
+        "pattern": "SUB_DUR",
+        "patternEncoding": "ascii",
+        "exclude": true
+      },
+      {
+        "type": "Null",
+        "label": "Padding",
+        "byteLength": 25,
+        "exclude": true
+      }
+    ],
+    "data": [
+      {
+        "type": "UInt64",
+        "label": "Duration",
+        "endianness": "BE",
+        "description": "Duration in seconds, 1 hour (3,600) to 1 year (31,536,000). Big-endian."
+      }
+    ]
+  },
+  {
+    "name": "Subscription action count",
+    "description": "SUB_COUNT: incremented by Subscription on each successful buy, renew or ISSUE. Starts from zero when missing.",
+    "selector": [
+      {
+        "type": "VarString",
+        "label": "Key",
+        "byteLength": 9,
+        "pattern": "SUB_COUNT",
+        "patternEncoding": "ascii",
+        "exclude": true
+      },
+      {
+        "type": "Null",
+        "label": "Padding",
+        "byteLength": 23,
+        "exclude": true
+      }
+    ],
+    "data": [
+      {
+        "type": "UInt64",
+        "label": "Count",
+        "endianness": "BE",
+        "description": "Number of buy, renew and ISSUE operations. Not the number of subscriptions currently active (REVOKE does not decrement it)."
+      }
+    ]
+  },
+  {
+    "name": "URIToken base URI",
+    "description": "SUB_URI: the base of every URIToken URI sold. Written by Subscription on SET_SUB (URI, 1 to 233 bytes of printable ASCII, no trailing slash). One zero byte in SET_SUB deletes it. Absent = no URIToken is sent with a sale.",
+    "selector": [
+      {
+        "type": "VarString",
+        "label": "Key",
+        "byteLength": 7,
+        "pattern": "SUB_URI",
+        "patternEncoding": "ascii",
+        "exclude": true
+      },
+      {
+        "type": "Null",
+        "label": "Padding",
+        "byteLength": 25,
+        "exclude": true
+      }
+    ],
+    "data": [
+      {
+        "type": "VarString",
+        "label": "Base URI",
+        "description": "1 to 233 bytes of printable ASCII. A sale mints base/m/N or base/y/N."
+      }
+    ]
+  },
+  {
+    "name": "Monthly sales counter",
+    "description": "SUB_M_CNT: paid monthly sales so far. Written by Subscription on every paid monthly sale, also a sale with NOURI. ISSUE does not move it. The next URIToken serial is this value after the sale.",
+    "selector": [
+      {
+        "type": "VarString",
+        "label": "Key",
+        "byteLength": 9,
+        "pattern": "SUB_M_CNT",
+        "patternEncoding": "ascii",
+        "exclude": true
+      },
+      {
+        "type": "Null",
+        "label": "Padding",
+        "byteLength": 23,
+        "exclude": true
+      }
+    ],
+    "data": [
+      {
+        "type": "UInt64",
+        "label": "Count",
+        "endianness": "BE",
+        "description": "Number of paid monthly sales. Big-endian."
+      }
+    ]
+  },
+  {
+    "name": "Annual sales counter",
+    "description": "SUB_Y_CNT: paid annual sales so far. Written by Subscription on every paid annual sale, also a sale with NOURI. ISSUE does not move it.",
+    "selector": [
+      {
+        "type": "VarString",
+        "label": "Key",
+        "byteLength": 9,
+        "pattern": "SUB_Y_CNT",
+        "patternEncoding": "ascii",
+        "exclude": true
+      },
+      {
+        "type": "Null",
+        "label": "Padding",
+        "byteLength": 23,
+        "exclude": true
+      }
+    ],
+    "data": [
+      {
+        "type": "UInt64",
+        "label": "Count",
+        "endianness": "BE",
+        "description": "Number of paid annual sales. Big-endian."
+      }
+    ]
+  },
+  {
+    "name": "URIToken cost in flight",
+    "description": "SUB_BIF: the cost of URITokens whose Remit has not landed yet, 8 buckets of 20 bytes. Bucket index = ledger mod 8. A bucket is written by a sale, reduced by the slot 1 cbak when the Remit lands or fails, and counts as in flight from its ledger through ledger + 7. Every slot treats the live total as not free.",
+    "selector": [
+      {
+        "type": "VarString",
+        "label": "Key",
+        "byteLength": 7,
+        "pattern": "SUB_BIF",
+        "patternEncoding": "ascii",
+        "exclude": true
+      },
+      {
+        "type": "Null",
+        "label": "Padding",
+        "byteLength": 25,
+        "exclude": true
+      }
+    ],
+    "data": [
+      {
+        "type": "Hex",
+        "label": "Buckets",
+        "byteLength": 160,
+        "description": "8 buckets, each: ledger (4 bytes, big-endian), reserve base + reserve increment (8 bytes), cost still in flight in drops (8 bytes). A zero ledger means unused."
+      }
+    ]
+  },
+  {
+    "name": "URIToken due record",
+    "description": "SUBDUE:account: a URIToken whose Remit failed after the sale. Written by the slot 1 cbak (not for tecDUPLICATE), deleted by URICLAIM. One per account. A sale without NOURI is refused while it exists.",
+    "selector": [
+      {
+        "type": "VarString",
+        "label": "Prefix",
+        "byteLength": 7,
+        "pattern": "SUBDUE:",
+        "patternEncoding": "ascii",
+        "exclude": true
+      },
+      {
+        "type": "AccountID",
+        "label": "Buyer"
+      },
+      {
+        "type": "Null",
+        "label": "Padding",
+        "byteLength": 5,
+        "exclude": true
+      }
+    ],
+    "data": [
+      {
+        "type": "UInt8",
+        "label": "Tier",
+        "description": "109 (m, monthly) or 121 (y, annual)"
+      },
+      {
+        "type": "UInt64",
+        "label": "Serial",
+        "endianness": "BE",
+        "description": "The serial of the failed URIToken, kept for the claim"
+      },
+      {
+        "type": "UInt32",
+        "label": "Ledger",
+        "endianness": "BE",
+        "description": "Ledger the record was written. URICLAIM waits 100 ledgers, doubled per failed claim, at most 6,400"
+      },
+      {
+        "type": "UInt8",
+        "label": "Tries",
+        "description": "Failed claims so far. A failed sale writes 0"
+      }
+    ]
+  },
+  {
+    "name": "Default pass threshold",
+    "description": "DAO_THRESH: default pass threshold used when a proposal is created without THRESH, and when a proposal has no THR_ of its own. Written only by Subscription on SET_CFG (THRESH, 1 byte). Propose and Vote read it; they do not write it.",
+    "selector": [
+      {
+        "type": "VarString",
+        "label": "Key",
+        "byteLength": 10,
+        "pattern": "DAO_THRESH",
+        "patternEncoding": "ascii",
+        "exclude": true
+      },
+      {
+        "type": "Null",
+        "label": "Padding",
+        "byteLength": 22,
+        "exclude": true
+      }
+    ],
+    "data": [
+      {
+        "type": "UInt8",
+        "label": "Threshold",
+        "description": "Percent, 10 to 100. Live default is often 51."
+      }
+    ]
+  },
+  {
+    "name": "Default claim window",
+    "description": "DAO_CLMWIN: default claim-window length in seconds. Written only by Subscription on SET_CFG (CLAIM_WIN, 8-byte big-endian). Propose copies it into CLW_ at create time if CLAIM_WIN is omitted. Vote uses CLW_ (else this, else 7 days) when a vote passes.",
+    "selector": [
+      {
+        "type": "VarString",
+        "label": "Key",
+        "byteLength": 10,
+        "pattern": "DAO_CLMWIN",
+        "patternEncoding": "ascii",
+        "exclude": true
+      },
+      {
+        "type": "Null",
+        "label": "Padding",
+        "byteLength": 22,
+        "exclude": true
+      }
+    ],
+    "data": [
+      {
+        "type": "UInt64",
+        "label": "Claim window",
+        "endianness": "BE",
+        "description": "Unix seconds since 1970-01-01 UTC. Stored as an 8-byte big-endian integer. The explorer Timestamp type is 4 bytes, so this column is a number, not a rendered date. Also used as a duration in seconds when a proposal is created or a vote passes (1 second to 1 year)."
+      }
+    ]
+  },
+  {
+    "name": "Minimum stake",
+    "description": "DAO_MIN_STK: minimum Payment amount to create or fund a proposal. Written only by Subscription on SET_CFG (MIN_STAKE). Propose reads it and refuses smaller payments.",
+    "selector": [
+      {
+        "type": "VarString",
+        "label": "Key",
+        "byteLength": 11,
+        "pattern": "DAO_MIN_STK",
+        "patternEncoding": "ascii",
+        "exclude": true
+      },
+      {
+        "type": "Null",
+        "label": "Padding",
+        "byteLength": 21,
+        "exclude": true
+      }
+    ],
+    "data": [
+      {
+        "type": "UInt64",
+        "label": "Minimum stake",
+        "endianness": "BE",
+        "description": "In drops (1 XAH = 1,000,000 drops). Stored as an 8-byte big-endian integer, not a serialized NativeAmount. Must be at least 0.1 XAH (100,000 drops). If missing or below that floor, Propose uses a 1 XAH default."
+      }
+    ]
+  },
+  {
+    "name": "Minimum proposal duration",
+    "description": "DAO_MIN_DUR: smallest DUR Propose accepts on create. Written only by Subscription on SET_CFG (MIN_DUR, 8-byte big-endian seconds, 10 seconds to 1 year). Missing means the 3600 second default.",
+    "selector": [
+      {
+        "type": "VarString",
+        "label": "Key",
+        "byteLength": 11,
+        "pattern": "DAO_MIN_DUR",
+        "patternEncoding": "ascii",
+        "exclude": true
+      },
+      {
+        "type": "Null",
+        "label": "Padding",
+        "byteLength": 21,
+        "exclude": true
+      }
+    ],
+    "data": [
+      {
+        "type": "UInt64",
+        "label": "Minimum duration",
+        "endianness": "BE",
+        "description": "Seconds, 8-byte big-endian. 10 to 31,536,000."
+      }
+    ]
+  },
+  {
+    "name": "Minimum claim window",
+    "description": "DAO_MIN_CLW: smallest effective claim window (CLAIM_WIN param, else DAO_CLMWIN, else 7 days) Propose accepts on create. Written only by Subscription on SET_CFG (MIN_CLW, 8-byte big-endian seconds, 10 seconds to 1 year). Missing means the 86400 second default.",
+    "selector": [
+      {
+        "type": "VarString",
+        "label": "Key",
+        "byteLength": 11,
+        "pattern": "DAO_MIN_CLW",
+        "patternEncoding": "ascii",
+        "exclude": true
+      },
+      {
+        "type": "Null",
+        "label": "Padding",
+        "byteLength": 21,
+        "exclude": true
+      }
+    ],
+    "data": [
+      {
+        "type": "UInt64",
+        "label": "Minimum claim window",
+        "endianness": "BE",
+        "description": "Seconds, 8-byte big-endian. 10 to 31,536,000."
+      }
+    ]
+  },
+  {
+    "name": "Subscriptions",
+    "description": "One subscription per account. Key SUB: + 20-byte account + 8 zero bytes (SUBKEY). Value is the expiry as Unix seconds, 8-byte big-endian. Written by Subscription on buy, renew and ISSUE. REVOKE writes the value 1. UNLIST deletes it once the subscription has expired and the 3 day grace has passed. Router treats the subscription as active when expiry is greater than ledger_last_time() + 946,684,800.",
+    "selector": [
+      {
+        "type": "VarString",
+        "label": "Prefix",
+        "byteLength": 4,
+        "pattern": "SUB:",
+        "patternEncoding": "ascii",
+        "exclude": true
+      },
+      {
+        "type": "AccountID",
+        "label": "Subscriber"
+      },
+      {
+        "type": "Null",
+        "label": "Padding",
+        "byteLength": 8,
+        "exclude": true
+      }
+    ],
+    "data": [
+      {
+        "type": "UInt64",
+        "label": "Expiry",
+        "endianness": "BE",
+        "description": "Unix seconds since 1970-01-01 UTC. Stored as an 8-byte big-endian integer. The explorer Timestamp type is 4 bytes, so this column is a number, not a rendered date."
+      }
+    ]
+  },
+  {
+    "name": "Pause flag",
+    "description": "DAO_PAUSED (v0.1): written by PAUSE, deleted by UNPAUSE. Present = new proposals are refused.",
+    "selector": [
+      {
+        "type": "VarString",
+        "label": "Key",
+        "byteLength": 10,
+        "pattern": "DAO_PAUSED",
+        "patternEncoding": "ascii",
+        "exclude": true
+      },
+      {
+        "type": "Null",
+        "label": "Padding",
+        "byteLength": 22,
+        "exclude": true
+      }
+    ],
+    "data": [
+      {
+        "type": "UInt8",
+        "label": "Paused",
+        "description": "1 when present."
+      }
+    ]
+  },
+  {
+    "name": "Slot cap",
+    "description": "DAO_SLOTMAX (v0.1): SET_CFG MAX_SLOTS. Highest number of proposal slots the allocator may use. Missing or out of range = 50.",
+    "selector": [
+      {
+        "type": "VarString",
+        "label": "Key",
+        "byteLength": 11,
+        "pattern": "DAO_SLOTMAX",
+        "patternEncoding": "ascii",
+        "exclude": true
+      },
+      {
+        "type": "Null",
+        "label": "Padding",
+        "byteLength": 21,
+        "exclude": true
+      }
+    ],
+    "data": [
+      {
+        "type": "UInt8",
+        "label": "Max slots",
+        "description": "1 to 64."
+      }
+    ]
+  },
+  {
+    "name": "Per-creator cap",
+    "description": "DAO_MAXCRE (v0.1): SET_CFG MAX_PER_CREATOR. Live proposals one creator may hold. Missing or out of range = 3.",
+    "selector": [
+      {
+        "type": "VarString",
+        "label": "Key",
+        "byteLength": 10,
+        "pattern": "DAO_MAXCRE",
+        "patternEncoding": "ascii",
+        "exclude": true
+      },
+      {
+        "type": "Null",
+        "label": "Padding",
+        "byteLength": 22,
+        "exclude": true
+      }
+    ],
+    "data": [
+      {
+        "type": "UInt8",
+        "label": "Max per creator",
+        "description": "1 to 64."
+      }
+    ]
+  },
+  {
+    "name": "Escrow grace",
+    "description": "DAO_GRACE (v0.1): SET_CFG GRACE. Seconds after a proposal finishes before anyone may ESCROW a stake. Missing or out of range = 2592000 (30 days).",
+    "selector": [
+      {
+        "type": "VarString",
+        "label": "Key",
+        "byteLength": 9,
+        "pattern": "DAO_GRACE",
+        "patternEncoding": "ascii",
+        "exclude": true
+      },
+      {
+        "type": "Null",
+        "label": "Padding",
+        "byteLength": 23,
+        "exclude": true
+      }
+    ],
+    "data": [
+      {
+        "type": "UInt64",
+        "label": "Seconds",
+        "endianness": "BE",
+        "description": "86400 to 31536000."
+      }
+    ]
+  },
+  {
+    "name": "Reward settings",
+    "description": "CFG (v0.1, RWD namespace, 32 bytes): written by slot 1 SET_CFG RWD_ keys.",
+    "selector": [
+      {
+        "type": "VarString",
+        "label": "Key",
+        "byteLength": 3,
+        "pattern": "CFG",
+        "patternEncoding": "ascii",
+        "exclude": true
+      },
+      {
+        "type": "Null",
+        "label": "Padding",
+        "byteLength": 29,
+        "exclude": true
+      }
+    ],
+    "data": [
+      {
+        "type": "UInt8",
+        "label": "KEEP",
+        "description": "Percent kept by the DAO, 5..50"
+      },
+      {
+        "type": "UInt8",
+        "label": "BATCH",
+        "description": "Payments per firing, 10..50"
+      },
+      {
+        "type": "UInt8",
+        "label": "HOLD",
+        "description": "1 = rewards on hold"
+      },
+      {
+        "type": "UInt8",
+        "label": "Reserved",
+        "description": "Zero"
+      },
+      {
+        "type": "UInt32",
+        "label": "GAP",
+        "endianness": "BE",
+        "description": "Seconds between firings"
+      },
+      {
+        "type": "UInt32",
+        "label": "BUFFER",
+        "endianness": "BE",
+        "description": "Seconds after the reward is due"
+      },
+      {
+        "type": "UInt32",
+        "label": "HOLDAT",
+        "endianness": "BE",
+        "description": "Ripple time HOLD was set"
+      },
+      {
+        "type": "UInt64",
+        "label": "MIN",
+        "endianness": "BE",
+        "description": "Minimum share, drops"
+      },
+      {
+        "type": "UInt32",
+        "label": "HOLDMAX",
+        "endianness": "BE",
+        "description": "Longest hold, seconds"
+      },
+      {
+        "type": "UInt32",
+        "label": "MINAGE",
+        "endianness": "BE",
+        "description": "Minimum subscription age, seconds"
+      }
+    ]
+  },
+  {
+    "name": "Subscriber list header",
+    "description": "LIST (v0.1, RWD namespace, 8 bytes): written by slot 1.",
+    "selector": [
+      {
+        "type": "VarString",
+        "label": "Key",
+        "byteLength": 4,
+        "pattern": "LIST",
+        "patternEncoding": "ascii",
+        "exclude": true
+      },
+      {
+        "type": "Null",
+        "label": "Padding",
+        "byteLength": 28,
+        "exclude": true
+      }
+    ],
+    "data": [
+      {
+        "type": "UInt32",
+        "label": "LEN",
+        "endianness": "BE",
+        "description": "Subscribers on the list"
+      },
+      {
+        "type": "UInt32",
+        "label": "KICKLAST",
+        "endianness": "BE",
+        "description": "Ripple time of the last KICK"
+      }
+    ]
+  },
+  {
+    "name": "Subscriber list entry",
+    "description": "I + position (v0.1, RWD namespace, 28 bytes): account and SINCE. Written by slot 1, read by slot 6.",
+    "selector": [
+      {
+        "type": "VarString",
+        "label": "Key",
+        "byteLength": 1,
+        "pattern": "I",
+        "patternEncoding": "ascii",
+        "exclude": true
+      },
+      {
+        "type": "UInt32",
+        "label": "Position",
+        "endianness": "BE"
+      },
+      {
+        "type": "Null",
+        "label": "Padding",
+        "byteLength": 27,
+        "exclude": true
+      }
+    ],
+    "data": [
+      {
+        "type": "AccountID",
+        "label": "Subscriber"
+      },
+      {
+        "type": "UInt64",
+        "label": "SINCE",
+        "endianness": "BE",
+        "description": "Unix time the current unbroken subscription started"
+      }
+    ]
+  },
+  {
+    "name": "Subscriber list position",
+    "description": "A + account (v0.1, RWD namespace, 4 bytes): list position of the account. Written by slot 1.",
+    "selector": [
+      {
+        "type": "VarString",
+        "label": "Key",
+        "byteLength": 1,
+        "pattern": "A",
+        "patternEncoding": "ascii",
+        "exclude": true
+      },
+      {
+        "type": "AccountID",
+        "label": "Subscriber"
+      },
+      {
+        "type": "Null",
+        "label": "Padding",
+        "byteLength": 11,
+        "exclude": true
+      }
+    ],
+    "data": [
+      {
+        "type": "UInt32",
+        "label": "POS",
+        "endianness": "BE",
+        "description": "List position"
+      }
+    ]
+  }
+]

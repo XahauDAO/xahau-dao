@@ -1,0 +1,212 @@
+{
+  "name": "Xahau DAO (v0.1 build) - AutoClaim",
+  "description": "Slot 6 of the Xahau DAO (v0.1 rewards). Claims the Balance Adjustment for the DAO host, counts the active subscribers and pays them a share of each reward in batches on Cron. Writes the RWD round record RND.",
+  "readme": "# Xahau DAO - AutoClaim and rewards (v0.1)\n\nSlot 6 of the seven-hook Xahau DAO chain. HookOn: Cron (92) and GenesisMint (96) (`FFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFEEFFFFFFFFFFFFFFFFFBFFFFF`). HookCanEmit: Payment, CronSet and ClaimReward (`FFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFBDFFFFFFFFFFFFFFFFFBFFFFE`). Flags: 5 at install (the ledger keeps hsfCOLLECT). No install parameters. The host needs asfTshCollect (AccountSet SetFlag 11) and a signed install CronSet (StartTime 0, RepeatCount 2, DelaySeconds 10800).\n\n## What it does\n\n1. Cron, round IDLE, claim due: emits ClaimReward (Issuer genesis) and a retry CronSet.\n2. GenesisMint: reads its own reward R, keeps KEEP percent for the DAO and locks the rest as the subscriber pool, then counts.\n3. Cron while COUNTING: counts BATCH positions (SINCE <= TA and expiry > T), then opens the round with SHARE = POOL / ACTIVE.\n4. Cron while OPEN: pays up to BATCH subscribers one Payment each, then CLOSING, then IDLE with the monthly Cron armed.\n\nEvery Cron it arms passes the money gate (FEE_FLOOR 150,000 drops kept free while a round is open). Shares under MIN and of people who lapse carry to the next round. Locked round money (LEFT, INFA, INFB, CARRY) is part of DAO_LOCKED and never pays for anything else. If the schedule stops anyone can send ACT=KICK to slot 1.\n\nThis manifest is for the v0.1 build with HookHash `CE1CD28DF5DC938245FCB56517C748398645FEB5865F813A9721333305FE4C3A` (`hashes.csv`).\n",
+  "license": "Unlicensed",
+  "publishers": [
+    {
+      "name": "@Handy_4ndy",
+      "type": "individual"
+    }
+  ],
+  "namespaces": {
+    "0000000000000000000000000000000000000000000000000000000000000000": "DAO main namespace (32 zero bytes)",
+    "5257440000000000000000000000000000000000000000000000000000000000": "DAO rewards namespace (RWD)"
+  },
+  "abi": {
+    "hookStates": [
+      {
+        "name": "Rewards round",
+        "description": "RND (v0.1, RWD namespace, 144 bytes): the reward round record. Written by slot 6 only. Any other length reads as IDLE. DAO_LOCKED includes LEFT + INFA + INFB + CARRY.",
+        "selector": [
+          {
+            "type": "VarString",
+            "label": "Key",
+            "byteLength": 3,
+            "pattern": "RND",
+            "patternEncoding": "ascii",
+            "exclude": true
+          },
+          {
+            "type": "Null",
+            "label": "Padding",
+            "byteLength": 29,
+            "exclude": true
+          }
+        ],
+        "data": [
+          {
+            "type": "UInt8",
+            "label": "ST",
+            "description": "Round state: 0 IDLE, 1 OPEN, 2 CLOSING, 3 COUNTING"
+          },
+          {
+            "type": "UInt8",
+            "label": "WAITS",
+            "description": "Firings that waited for money in this round"
+          },
+          {
+            "type": "UInt8",
+            "label": "TRIES",
+            "description": "Claim retries"
+          },
+          {
+            "type": "UInt8",
+            "label": "CLST",
+            "description": "Claim state: 0 none, 1 mint expected, 2 seen"
+          },
+          {
+            "type": "UInt32",
+            "label": "RID",
+            "endianness": "BE",
+            "description": "Round number"
+          },
+          {
+            "type": "UInt32",
+            "label": "N",
+            "endianness": "BE",
+            "description": "List length at the snapshot"
+          },
+          {
+            "type": "UInt32",
+            "label": "CUR",
+            "endianness": "BE",
+            "description": "Cursor (next list position)"
+          },
+          {
+            "type": "UInt64",
+            "label": "T",
+            "endianness": "BE",
+            "description": "Snapshot time, Unix seconds"
+          },
+          {
+            "type": "UInt64",
+            "label": "SHARE",
+            "endianness": "BE",
+            "description": "Drops per counted subscriber"
+          },
+          {
+            "type": "UInt64",
+            "label": "POOL",
+            "endianness": "BE",
+            "description": "Subscriber pool of this round, drops"
+          },
+          {
+            "type": "UInt64",
+            "label": "LEFT",
+            "endianness": "BE",
+            "description": "Pool not yet paid, drops (locked)"
+          },
+          {
+            "type": "UInt64",
+            "label": "INFA",
+            "endianness": "BE",
+            "description": "Batch A in flight, drops (locked)"
+          },
+          {
+            "type": "UInt32",
+            "label": "SEQA",
+            "endianness": "BE",
+            "description": "Ledger seq of batch A"
+          },
+          {
+            "type": "UInt32",
+            "label": "LASTRUN",
+            "endianness": "BE",
+            "description": "Ripple time of the last firing"
+          },
+          {
+            "type": "UInt64",
+            "label": "CARRY",
+            "endianness": "BE",
+            "description": "Carried to the next round, drops (locked)"
+          },
+          {
+            "type": "UInt64",
+            "label": "BUDGET",
+            "endianness": "BE",
+            "description": "DAO part of rewards for round costs, drops"
+          },
+          {
+            "type": "UInt32",
+            "label": "PAID",
+            "endianness": "BE",
+            "description": "Subscribers paid"
+          },
+          {
+            "type": "UInt32",
+            "label": "SKIPN",
+            "endianness": "BE",
+            "description": "Positions skipped (not active)"
+          },
+          {
+            "type": "UInt32",
+            "label": "SKIPD",
+            "endianness": "BE",
+            "description": "Counted subscribers skipped at pay time"
+          },
+          {
+            "type": "UInt32",
+            "label": "ACLAST",
+            "endianness": "BE",
+            "description": "Ripple time of the last claim emit"
+          },
+          {
+            "type": "UInt64",
+            "label": "INFB",
+            "endianness": "BE",
+            "description": "Batch B in flight, drops (locked)"
+          },
+          {
+            "type": "UInt32",
+            "label": "SEQB",
+            "endianness": "BE",
+            "description": "Ledger seq of batch B"
+          },
+          {
+            "type": "UInt32",
+            "label": "ACTIVE",
+            "endianness": "BE",
+            "description": "Active subscribers counted"
+          },
+          {
+            "type": "UInt64",
+            "label": "CLFEE",
+            "endianness": "BE",
+            "description": "Fee of the last claim, drops"
+          },
+          {
+            "type": "UInt32",
+            "label": "MISSED",
+            "endianness": "BE",
+            "description": "Rewards missed or unreadable"
+          },
+          {
+            "type": "UInt32",
+            "label": "Reserved",
+            "endianness": "BE",
+            "description": "Zero"
+          },
+          {
+            "type": "UInt64",
+            "label": "TA",
+            "endianness": "BE",
+            "description": "Age cutoff: T - MINAGE, Unix seconds"
+          },
+          {
+            "type": "UInt32",
+            "label": "RTCL",
+            "endianness": "BE",
+            "description": "RewardTime seen at the last claim"
+          },
+          {
+            "type": "UInt32",
+            "label": "Reserved",
+            "endianness": "BE",
+            "description": "Zero"
+          }
+        ]
+      }
+    ]
+  }
+}

@@ -1,0 +1,294 @@
+[
+  {
+    "name": "Pending payouts",
+    "description": "DAO_PENDING: XAH reserved for in-flight emitted payments. Payout adds the gross amount before emit and cbak() (or RECOVER for a stranded record) subtracts it when the emit is applied or expires. Missing is treated as zero.",
+    "selector": [
+      {
+        "type": "VarString",
+        "label": "Key",
+        "byteLength": 11,
+        "pattern": "DAO_PENDING",
+        "patternEncoding": "ascii",
+        "exclude": true
+      },
+      {
+        "type": "Null",
+        "label": "Padding",
+        "byteLength": 21,
+        "exclude": true
+      }
+    ],
+    "data": [
+      {
+        "type": "UInt64",
+        "label": "Pending",
+        "endianness": "BE",
+        "description": "In drops (1 XAH = 1,000,000 drops). Stored as an 8-byte big-endian integer, not a serialized NativeAmount. Amounts moved into this counter still sit in the DAO balance until cbak() settles the emitted payment."
+      }
+    ]
+  },
+  {
+    "name": "Last withdraw time",
+    "description": "DAO_WDLAST (v0.1): time of the last successful admin WITHDRAW, 8-byte big-endian unix seconds. Absent before the first withdraw. The next withdraw is allowed at this time + 2592000 s. Payout writes it before the emit and puts the old value back (kept in the E record id field) when the WITHDRAW fails or is recovered. A WITHDRAW takes at most 20 percent of the free balance.",
+    "selector": [
+      {
+        "type": "VarString",
+        "label": "Key",
+        "byteLength": 10,
+        "pattern": "DAO_WDLAST",
+        "patternEncoding": "ascii",
+        "exclude": true
+      },
+      {
+        "type": "Null",
+        "label": "Padding",
+        "byteLength": 22,
+        "exclude": true
+      }
+    ],
+    "data": [
+      {
+        "type": "UInt64",
+        "label": "Time",
+        "endianness": "BE",
+        "description": "Unix seconds, stored as an 8-byte big-endian integer."
+      }
+    ]
+  },
+  {
+    "name": "Pending emits",
+    "description": "One 50-byte record per in-flight emitted payment, for cbak() settlement and RECOVER. Key: E + the first 31 bytes of the emitted transaction hash. Value: kind (1=CLAIM, 2=REFUND (written by slot 4 and slot 5), 3=WITHDRAW, 4=ADMREF, 5=OWED pull) + 8-byte proposal ID (kind 3 holds the previous DAO_WDLAST here in v0.1, 0 for kind 5) + 20-byte receiver + 8-byte gross drops + 8-byte emit fee drops + 4-byte LastLedgerSequence + 1-byte slot (v0.1, ID & 63, 0xFF for kinds 3 and 5). Stays in the main namespace.",
+    "selector": [
+      {
+        "type": "VarString",
+        "label": "Prefix",
+        "byteLength": 1,
+        "pattern": "E",
+        "patternEncoding": "ascii",
+        "exclude": true
+      },
+      {
+        "type": "Blob",
+        "label": "Emitted tx hash (first 31 bytes)",
+        "byteLength": 31,
+        "description": "First 31 bytes of the 32-byte emitted transaction hash."
+      }
+    ],
+    "data": [
+      {
+        "type": "UInt8",
+        "label": "Kind",
+        "description": "1 = CLAIM, 2 = REFUND, 3 = WITHDRAW, 4 = ADMREF, 5 = OWED pull."
+      },
+      {
+        "type": "UInt64",
+        "label": "Proposal ID",
+        "endianness": "BE",
+        "description": "Proposal ID for kinds 1, 2 and 4. 0 for kinds 3 and 5."
+      },
+      {
+        "type": "AccountID",
+        "label": "Receiver"
+      },
+      {
+        "type": "UInt64",
+        "label": "Gross",
+        "endianness": "BE",
+        "description": "In drops (1 XAH = 1,000,000 drops). Stored as an 8-byte big-endian integer, not a serialized NativeAmount. Gross amount reserved in DAO_PENDING, before the emit fee is taken out of the payment."
+      },
+      {
+        "type": "UInt64",
+        "label": "Fee",
+        "endianness": "BE",
+        "description": "In drops (1 XAH = 1,000,000 drops). Stored as an 8-byte big-endian integer, not a serialized NativeAmount. Emit fee taken from the payment. A tec failure restores gross - fee."
+      },
+      {
+        "type": "UInt32",
+        "label": "LastLedgerSequence",
+        "endianness": "BE",
+        "description": "LastLedgerSequence of the emitted payment. RECOVER is allowed once the ledger is past this + 2."
+      },
+      {
+        "type": "UInt8",
+        "label": "Slot",
+        "description": "v0.1: ID & 63 for kinds 1, 2 and 4, 0xFF for kinds 3 and 5."
+      }
+    ]
+  },
+  {
+    "name": "Proposal emits in flight",
+    "description": "v0.1: in namespace PRPnn (nn = ID & 63). PND_: number of emitted CLAIM or REFUND payments for this proposal that have not been settled by cbak() or RECOVER yet. Payout increments it on emit and deletes it when it reaches zero. Auto-clean and PRUNE wait until it is gone.",
+    "selector": [
+      {
+        "type": "UInt64",
+        "label": "Proposal ID",
+        "endianness": "BE",
+        "description": "Proposal ID = (creation count << 6) | slot. The low 6 bits are the slot number nn of the namespace PRPnn. Its first byte is always zero, which keeps it apart from the ASCII keys of the main namespace.",
+        "patternRegex": "^00[0-9A-F]{14}$",
+        "patternEncoding": "hex"
+      },
+      {
+        "type": "VarString",
+        "label": "Kind",
+        "byteLength": 1,
+        "pattern": "P",
+        "patternEncoding": "ascii",
+        "exclude": true
+      },
+      {
+        "type": "VarString",
+        "label": "Field",
+        "byteLength": 4,
+        "pattern": "PND_",
+        "patternEncoding": "ascii",
+        "exclude": true
+      },
+      {
+        "type": "Null",
+        "label": "Padding",
+        "byteLength": 19,
+        "exclude": true
+      }
+    ],
+    "data": [
+      {
+        "type": "UInt64",
+        "label": "In flight",
+        "endianness": "BE",
+        "description": "Count of unsettled emits for this proposal."
+      }
+    ]
+  },
+  {
+    "name": "Claim payout failures",
+    "description": "v0.1: in namespace PRPnn (nn = ID & 63). FAIL: number of receiver caused tec results for this proposal's CLAIM payout. Key: 8-byte proposal id + 'P' + 'FAIL' + 19 zero bytes (PKEY). Written by Payout cbak() on a CLAIM tec (never on an expired emit or RECOVER). At 3 the claim deadline CDL_ is set to now so funders can refund. Deleted with the proposal metadata by the cbak() auto-clean and PRUNE ID.",
+    "selector": [
+      {
+        "type": "UInt64",
+        "label": "Proposal ID",
+        "endianness": "BE",
+        "description": "Proposal ID = (creation count << 6) | slot. The low 6 bits are the slot number nn of the namespace PRPnn. Its first byte is always zero, which keeps it apart from the ASCII keys of the main namespace.",
+        "patternRegex": "^00[0-9A-F]{14}$",
+        "patternEncoding": "hex"
+      },
+      {
+        "type": "VarString",
+        "label": "Kind",
+        "byteLength": 1,
+        "pattern": "P",
+        "patternEncoding": "ascii",
+        "exclude": true
+      },
+      {
+        "type": "VarString",
+        "label": "Field",
+        "byteLength": 4,
+        "pattern": "FAIL",
+        "patternEncoding": "ascii",
+        "exclude": true
+      },
+      {
+        "type": "Null",
+        "label": "Padding",
+        "byteLength": 19,
+        "exclude": true
+      }
+    ],
+    "data": [
+      {
+        "type": "UInt64",
+        "label": "Failures",
+        "endianness": "BE",
+        "description": "CLAIM tec count, 8-byte big-endian. 3 closes the claim window."
+      }
+    ]
+  },
+  {
+    "name": "Owed total",
+    "description": "DAO_OWED (v0.1): sum of every OWE: balance. Always part of DAO_LOCKED, so WITHDRAW can never take it.",
+    "selector": [
+      {
+        "type": "VarString",
+        "label": "Key",
+        "byteLength": 8,
+        "pattern": "DAO_OWED",
+        "patternEncoding": "ascii",
+        "exclude": true
+      },
+      {
+        "type": "Null",
+        "label": "Padding",
+        "byteLength": 24,
+        "exclude": true
+      }
+    ],
+    "data": [
+      {
+        "type": "UInt64",
+        "label": "Owed",
+        "endianness": "BE",
+        "description": "In drops (1 XAH = 1,000,000 drops). Stored as an 8-byte big-endian integer, not a serialized NativeAmount."
+      }
+    ]
+  },
+  {
+    "name": "Owed balances",
+    "description": "OWE: + account (v0.1): XAH moved out of a proposal by ESCROW or an ADMREF that could not pay, or kept after a failed OWED pull or an E record whose slot no longer holds the proposal. Only the owner can pull it with OWED.",
+    "selector": [
+      {
+        "type": "VarString",
+        "label": "Prefix",
+        "byteLength": 4,
+        "pattern": "OWE:",
+        "patternEncoding": "ascii",
+        "exclude": true
+      },
+      {
+        "type": "AccountID",
+        "label": "Account"
+      },
+      {
+        "type": "Null",
+        "label": "Padding",
+        "byteLength": 8,
+        "exclude": true
+      }
+    ],
+    "data": [
+      {
+        "type": "UInt64",
+        "label": "Owed",
+        "endianness": "BE",
+        "description": "In drops (1 XAH = 1,000,000 drops). Stored as an 8-byte big-endian integer, not a serialized NativeAmount."
+      }
+    ]
+  },
+  {
+    "name": "Payouts in flight",
+    "description": "DAO_INFLIGHT (v0.1, zero namespace, 8 bytes): payouts emitted and not yet settled. Slot 4 adds one per payout emit and removes one in cbak.",
+    "selector": [
+      {
+        "type": "VarString",
+        "label": "Key",
+        "byteLength": 12,
+        "pattern": "DAO_INFLIGHT",
+        "patternEncoding": "ascii",
+        "exclude": true
+      },
+      {
+        "type": "Null",
+        "label": "Padding",
+        "byteLength": 20,
+        "exclude": true
+      }
+    ],
+    "data": [
+      {
+        "type": "UInt64",
+        "label": "Count",
+        "endianness": "BE",
+        "description": "Payouts in flight"
+      }
+    ]
+  }
+]

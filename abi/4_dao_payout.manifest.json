@@ -1,0 +1,375 @@
+{
+  "name": "Xahau DAO (v0.1 build) - Payout",
+  "description": "Slot 4: CLAIM, REFUND and WITHDRAW emits, cbak() settlement, permissionless RECOVER and PRUNE, 50-byte pending-emit records, PND_ per-proposal in-flight counter, FAIL per-proposal CLAIM tec counter (v0.1), the DAO_PENDING counter and the DAO_WDLAST last withdraw time (v0.1). v0.1: DAO_INFLIGHT counts payouts in flight and the user payouts keep a 28,519 drop cushion (`PAYOUT_CUSHION`).",
+  "readme": "# Xahau DAO (v0.1 build) - Payout\n\nSlot 4: CLAIM, REFUND, admin WITHDRAW, ADMREF and SLOTFIX, permissionless RECOVER, PRUNE and ESCROW, the owner OWED pull, and `cbak()` settlement of emitted payments. HookOn: ttINVOKE. No subscription is required (the Router skips that check for these ACTs).\n\n## Install parameter\n\n| Name | Value |\n| --- | --- |\n| `ADMIN` | 20-byte AccountID of a separate admin account, identical to ADMIN on slot 1. Set ADMIN explicitly on every install: a HookDefinition keeps the ADMIN default of the first install of that wasm. v0.1: if omitted, or equal to the hook account, every admin ACT (WITHDRAW, ADMREF, SLOTFIX, PRUNE KEYS) is refused with \"No admin account is set. Admin actions are disabled\". A value that is present but not exactly 20 bytes is a hard error (read into 21 bytes). |\n\n## Invoke ACT\n\n| ACT | Params | Who | Effect |\n| --- | --- | --- | --- |\n| CLAIM | ID 8B | the `WIN_` account, while `ST__` is 1 and now < `CDL_` | Emits `PAY_` (capped at `AMT_`) to the winner, minus the emit fee. Sets `ST__` = 2, deletes `PAY_` and the winner's `C` and `V` records, moves the amount from `DAO_LOCKED` into `DAO_PENDING`. Other stakes stay refundable (Option A): the slot 5 Refund hook refunds them on its own after the claim (v0.1). |\n| REFUND | ID 8B | a contributor | Emits that account's `S` stake (capped at `AMT_`) when the proposal is canceled (`ST__` = 3) or frozen by ADMREF (`ST__` = 4), still open but past `DLN_`, approved (`ST__` = 1) for a non-voter or a voter for a losing claim, approved but past `CDL_` (anyone), or claimed (`ST__` = 2) for a stake that did not back the winner. Deletes `S` and `B`. |\n| WITHDRAW | DEST 20B optional (default ADMIN), AMOUNT 8B drops optional (default the most allowed: 20 percent of the free balance, once every 30 days) | admin | Takes at most 20 percent of the free balance and only once every 30 days (`WD_PCT`, `WD_PERIOD`, last time in `DAO_WDLAST`). A request above the cap is refused. Errors: \"Only one withdraw is allowed every 30 days\", \"Withdraw is limited to 20 percent of the free balance\". Writes `DAO_WDLAST` (the old value goes into the E record id field). Always leaves behind `DAO_LOCKED` + `DAO_PENDING` + the live reserve + spare state slots + a float of 2 x the live reserve (at least FEE_FLOOR). The destination must be payable and must not have hooks. |\n| RECOVER | EHASH 32B | anyone | Settles a stranded `E` record whose `cbak()` never applied. Needs fix20261005 style reserve accounting and only works once the ledger is past the record's LastLedgerSequence + 2 and the emitted transaction is no longer in the emitted directory. Restores the full gross to the proposal (CLAIM: `ST__` = 1, `PAY_` += gross, `CDL_` >= now + 1 hour; REFUND: `S` += gross) or releases `DAO_PENDING` and puts the old `DAO_WDLAST` back (read from the E record id field) for a WITHDRAW. If the stranded emit did burn a fee, the DAO surplus absorbs it. |\n| PRUNE | ACC 20B, ID 8B, ACCS (1 to 12 accounts), SLOT 1B, KEYS (1 to 8 keys of 32 B) | anyone (KEYS: admin) | P1 was removed in v0.1: ACC only is refused with \"Use UNLIST to remove an expired subscription\". P2 ID + ACC or ACCS: delete those accounts' `S`, `B`, `C` and `V` keys on a finished proposal. P3 ID only on a finished proposal with `AMT_` 0: retire it (fields deleted, RETIRED bit, `CRT:` released). P4 ID only on a retired proposal: free the slot once its namespace is empty. P5 ID or SLOT + KEYS: the admin deletes raw keys left in a retired or free slot. Refused while the proposal has an emit in flight (`PND_`). |\n\nReceivers must not have DepositAuth or RequireDestTag, and must not have hooks installed (a hook could reject the payment). The emit fee is taken out of the amount paid. Amounts too small to cover the fee are refused. Every emit keeps 4 spare reserve slots (CBAK_SLACK, v0.1) so `cbak()` can always write. v0.1: ADMREF does not refuse an unpayable account. It moves the stake to the owed balance with no emit.\n\n## cbak()\n\nEvery emit first stores a 50-byte pending record under key `E` + the first 31 bytes of the emitted transaction hash, adds the gross amount to `DAO_PENDING`, and increments the proposal's `PND_` counter. (v0.1 removed the unused `DAO_LASTEMIT` counter.)\n\n`cbak()` loads that record, subtracts the gross from `DAO_PENDING`, decrements `PND_` and deletes the `E` entry.\n\n- Success: a CLAIM first deletes the `S` and `B` keys of the stakes that voted for the winner (`clean_winvotes`, v0.1, fail soft). Then if the proposal is finished, has `AMT_` = 0 and nothing else in flight, it is retired (\"Emitted payment settled. Proposal cleaned\"): v0.1 sets the RETIRED bit and releases `CRT:` first, then deletes the fields. The free reserve must cover (`PROPOSAL_KEYS` 19 + 2 + `CBAK_SLACK` 4) = 25 x HookStateScale entries, else the retire is skipped. If the clean runs out of reserve the settlement is still kept and the result is \"Emitted payment settled. Proposal clean skipped, use PRUNE\"; the proposal then reads as gone and PRUNE ID finishes it. Otherwise \"Emitted payment settled\".\n- tec result: the fee was burned, so gross - fee is restored. v0.1: a CLAIM tec also adds 1 to the proposal `FAIL` counter (v0.1 key: 8-byte ID + `P` + `FAIL`, in `PRPnn`). On the 3rd tec `CDL_` is set to now (\"Payout failed 3 times. Claim window closed, funders can refund\"), so the winner can not burn more fees and funders can refund at once. An expired emit or RECOVER never counts. v0.1: xahaud applies the `cbak()` writes in std::map key order, so a CLAIM tec applies `E` delete (-1), `FAIL` create (+1, first failure only), `PAY_` re-create (+1) and `PND_` delete (-1). The transient peak is OwnerCount + 1. If another payout of the same proposal is in flight, `PND_` is updated instead of deleted and the net change is +1. Safe in practice: xahaud reserve checks every new key at state_set time and every emit keeps `CBAK_SLACK` spare reserve slots (4 since v0.1).\n- Emit failure (expired, reserved != 0): no fee was burned, so the full gross is restored.\n- Restore: WITHDRAW releases `DAO_PENDING` and puts the old `DAO_WDLAST` back (from the E record id field), so a failed WITHDRAW does not use the 30 day window (on a tec the burned fee stays charged to the admin); CLAIM restores `AMT_`, `DAO_LOCKED`, `PAY_` and sets `ST__` back to 1. `CDL_` is raised to at least now + 1 hour only for an expired emit, never for a tec, so repeated tec results cannot keep the claim window open; REFUND restores `AMT_`, `DAO_LOCKED` and the `S` stake.\n\n## State (this hook's projections)\n\n- Globals: `DAO_PENDING`, `DAO_WDLAST` (v0.1: time of the last successful WITHDRAW).\n- Pending emit records `E` (50 bytes: kind, proposal ID, receiver, gross, fee, LastLedgerSequence, slot). Kind 1 = CLAIM, 2 = REFUND, 3 = WITHDRAW, 4 = ADMREF, 5 = OWED pull (ID 0 and slot 0xFF for kinds 3 and 5).\n- Per-proposal in-flight counter `PND_`.\n- Per-proposal CLAIM tec counter `FAIL` (v0.1, 8-byte big-endian count). Deleted with the proposal metadata by the `cbak()` auto-clean and by PRUNE ID (the retire sequence of 16 field keys).\n\nProjections for `AMT_`, `ST__`, `S`, `C`, `V`, `B` and `PAY_` live on the hooks that first create those records, even though Payout updates or deletes them.\n\n## v0.1\n\n| ACT | Params | Who | Effect |\n| --- | --- | --- | --- |\n| ADMREF | ID, SLOT (1 B, must equal ID & 63), ACC | admin | Refunds one account's stake. Open proposal before its deadline only while paused. Approved proposal only after `CDL_`. First call sets `ST__` 4 (not on a paid proposal) and `CDL_` = now if absent. An unpayable account or a stake below the emit fee is moved to the owed balance with no emit |\n| ESCROW | ID, ACC | anyone | After T + `DAO_GRACE` (T = `CDL_` for an approved proposal or a canceled or frozen one with `CDL_`, else `DLN_`): moves the stake to `OWE:` + account. `DAO_LOCKED` stays |\n| OWED | none | owner | Emits the sender's whole `OWE:` balance (kind 5). A failed emit keeps it owed |\n| SLOTFIX | ID, SLOT | admin | Frees a USED slot whose namespace was wiped (NamespaceDelete): clears USED, RETIRED and SLOT, releases `CRT:` once. `DAO_LOCKED` is not lowered |\n| PRUNE | ID + ACC or ACCS up to 12 (P2), ID (P3 retire, P4 free), ID or SLOT + KEYS up to 8 (P5, admin) | anyone except P5 | P4 frees a retired slot only when its namespace is empty, in a later transaction than the one that deleted the last key |\n\nE records: 50 bytes, kind 1 CLAIM, 2 REFUND, 3 WITHDRAW, 4 ADMREF, 5 OWED pull, byte 49 = slot (0xFF for kinds 3 and 5). `PND_` counts kinds 1, 2 and 4 only. cbak() retires a finished proposal (RETIRED bit, creator counter released) when the free reserve covers 22 x HookStateScale entries, else PRUNE finishes it. An E record whose slot no longer holds the proposal is settled into the owed balance.\n\nNew state written here: `DAO_OWED` (8 bytes), `OWE:` + account (8 bytes). `CRT:` is released here at retire.\n\n## HookCanEmit\n\nInstall this slot with `HookCanEmit` = `FFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFBFFFFE` (may emit Payment (0) only). A missing field lets a hook emit anything except SetHook.\n\nThis manifest is for the v0.1 build with HookHash `E6111FCEBE27DBC3ABF75EC32E228D00490B10A43CCF3463A6DE613C75C07FBF` (`hashes.csv`).\n\n## Earlier changes\n\nUser payouts keep a payout cushion (`PAYOUT_CUSHION` = `RUN_FEE_EST` 28,500 + unset fee, 28,519 drops) and in-flight payouts are counted in DAO_INFLIGHT. The remove-expired path (P1) was removed: ACC only says \"Use UNLIST to remove an expired subscription\".\n\nv0.1: slot 5 Refund also writes E records (kind 2) and deletes `S`, `B` and the funder index. A WITHDRAW float is 2 x the live reserve (at least `FEE_FLOOR` 150,000), not a fixed 5 XAH. The subscription revenue cap (`SUB_REV`, `DAO_SWEPT`) is gone.\n",
+  "license": "Unlicensed",
+  "publishers": [
+    {
+      "name": "@Handy_4ndy",
+      "type": "individual"
+    }
+  ],
+  "namespaces": {
+    "0000000000000000000000000000000000000000000000000000000000000000": "DAO main namespace (32 zero bytes)",
+    "5052503030000000000000000000000000000000000000000000000000000000": "Proposal slot 00 (PRP00)",
+    "5052503031000000000000000000000000000000000000000000000000000000": "Proposal slot 01 (PRP01)",
+    "5052503032000000000000000000000000000000000000000000000000000000": "Proposal slot 02 (PRP02)",
+    "5052503033000000000000000000000000000000000000000000000000000000": "Proposal slot 03 (PRP03)",
+    "5052503034000000000000000000000000000000000000000000000000000000": "Proposal slot 04 (PRP04)",
+    "5052503035000000000000000000000000000000000000000000000000000000": "Proposal slot 05 (PRP05)",
+    "5052503036000000000000000000000000000000000000000000000000000000": "Proposal slot 06 (PRP06)",
+    "5052503037000000000000000000000000000000000000000000000000000000": "Proposal slot 07 (PRP07)",
+    "5052503038000000000000000000000000000000000000000000000000000000": "Proposal slot 08 (PRP08)",
+    "5052503039000000000000000000000000000000000000000000000000000000": "Proposal slot 09 (PRP09)",
+    "5052503130000000000000000000000000000000000000000000000000000000": "Proposal slot 10 (PRP10)",
+    "5052503131000000000000000000000000000000000000000000000000000000": "Proposal slot 11 (PRP11)",
+    "5052503132000000000000000000000000000000000000000000000000000000": "Proposal slot 12 (PRP12)",
+    "5052503133000000000000000000000000000000000000000000000000000000": "Proposal slot 13 (PRP13)",
+    "5052503134000000000000000000000000000000000000000000000000000000": "Proposal slot 14 (PRP14)",
+    "5052503135000000000000000000000000000000000000000000000000000000": "Proposal slot 15 (PRP15)",
+    "5052503136000000000000000000000000000000000000000000000000000000": "Proposal slot 16 (PRP16)",
+    "5052503137000000000000000000000000000000000000000000000000000000": "Proposal slot 17 (PRP17)",
+    "5052503138000000000000000000000000000000000000000000000000000000": "Proposal slot 18 (PRP18)",
+    "5052503139000000000000000000000000000000000000000000000000000000": "Proposal slot 19 (PRP19)",
+    "5052503230000000000000000000000000000000000000000000000000000000": "Proposal slot 20 (PRP20)",
+    "5052503231000000000000000000000000000000000000000000000000000000": "Proposal slot 21 (PRP21)",
+    "5052503232000000000000000000000000000000000000000000000000000000": "Proposal slot 22 (PRP22)",
+    "5052503233000000000000000000000000000000000000000000000000000000": "Proposal slot 23 (PRP23)",
+    "5052503234000000000000000000000000000000000000000000000000000000": "Proposal slot 24 (PRP24)",
+    "5052503235000000000000000000000000000000000000000000000000000000": "Proposal slot 25 (PRP25)",
+    "5052503236000000000000000000000000000000000000000000000000000000": "Proposal slot 26 (PRP26)",
+    "5052503237000000000000000000000000000000000000000000000000000000": "Proposal slot 27 (PRP27)",
+    "5052503238000000000000000000000000000000000000000000000000000000": "Proposal slot 28 (PRP28)",
+    "5052503239000000000000000000000000000000000000000000000000000000": "Proposal slot 29 (PRP29)",
+    "5052503330000000000000000000000000000000000000000000000000000000": "Proposal slot 30 (PRP30)",
+    "5052503331000000000000000000000000000000000000000000000000000000": "Proposal slot 31 (PRP31)",
+    "5052503332000000000000000000000000000000000000000000000000000000": "Proposal slot 32 (PRP32)",
+    "5052503333000000000000000000000000000000000000000000000000000000": "Proposal slot 33 (PRP33)",
+    "5052503334000000000000000000000000000000000000000000000000000000": "Proposal slot 34 (PRP34)",
+    "5052503335000000000000000000000000000000000000000000000000000000": "Proposal slot 35 (PRP35)",
+    "5052503336000000000000000000000000000000000000000000000000000000": "Proposal slot 36 (PRP36)",
+    "5052503337000000000000000000000000000000000000000000000000000000": "Proposal slot 37 (PRP37)",
+    "5052503338000000000000000000000000000000000000000000000000000000": "Proposal slot 38 (PRP38)",
+    "5052503339000000000000000000000000000000000000000000000000000000": "Proposal slot 39 (PRP39)",
+    "5052503430000000000000000000000000000000000000000000000000000000": "Proposal slot 40 (PRP40)",
+    "5052503431000000000000000000000000000000000000000000000000000000": "Proposal slot 41 (PRP41)",
+    "5052503432000000000000000000000000000000000000000000000000000000": "Proposal slot 42 (PRP42)",
+    "5052503433000000000000000000000000000000000000000000000000000000": "Proposal slot 43 (PRP43)",
+    "5052503434000000000000000000000000000000000000000000000000000000": "Proposal slot 44 (PRP44)",
+    "5052503435000000000000000000000000000000000000000000000000000000": "Proposal slot 45 (PRP45)",
+    "5052503436000000000000000000000000000000000000000000000000000000": "Proposal slot 46 (PRP46)",
+    "5052503437000000000000000000000000000000000000000000000000000000": "Proposal slot 47 (PRP47)",
+    "5052503438000000000000000000000000000000000000000000000000000000": "Proposal slot 48 (PRP48)",
+    "5052503439000000000000000000000000000000000000000000000000000000": "Proposal slot 49 (PRP49)",
+    "5052503530000000000000000000000000000000000000000000000000000000": "Proposal slot 50 (PRP50)",
+    "5052503531000000000000000000000000000000000000000000000000000000": "Proposal slot 51 (PRP51)",
+    "5052503532000000000000000000000000000000000000000000000000000000": "Proposal slot 52 (PRP52)",
+    "5052503533000000000000000000000000000000000000000000000000000000": "Proposal slot 53 (PRP53)",
+    "5052503534000000000000000000000000000000000000000000000000000000": "Proposal slot 54 (PRP54)",
+    "5052503535000000000000000000000000000000000000000000000000000000": "Proposal slot 55 (PRP55)",
+    "5052503536000000000000000000000000000000000000000000000000000000": "Proposal slot 56 (PRP56)",
+    "5052503537000000000000000000000000000000000000000000000000000000": "Proposal slot 57 (PRP57)",
+    "5052503538000000000000000000000000000000000000000000000000000000": "Proposal slot 58 (PRP58)",
+    "5052503539000000000000000000000000000000000000000000000000000000": "Proposal slot 59 (PRP59)",
+    "5052503630000000000000000000000000000000000000000000000000000000": "Proposal slot 60 (PRP60)",
+    "5052503631000000000000000000000000000000000000000000000000000000": "Proposal slot 61 (PRP61)",
+    "5052503632000000000000000000000000000000000000000000000000000000": "Proposal slot 62 (PRP62)",
+    "5052503633000000000000000000000000000000000000000000000000000000": "Proposal slot 63 (PRP63)"
+  },
+  "abi": {
+    "hookStates": [
+      {
+        "name": "Pending payouts",
+        "description": "DAO_PENDING: XAH reserved for in-flight emitted payments. Payout adds the gross amount before emit and cbak() (or RECOVER for a stranded record) subtracts it when the emit is applied or expires. Missing is treated as zero.",
+        "selector": [
+          {
+            "type": "VarString",
+            "label": "Key",
+            "byteLength": 11,
+            "pattern": "DAO_PENDING",
+            "patternEncoding": "ascii",
+            "exclude": true
+          },
+          {
+            "type": "Null",
+            "label": "Padding",
+            "byteLength": 21,
+            "exclude": true
+          }
+        ],
+        "data": [
+          {
+            "type": "UInt64",
+            "label": "Pending",
+            "endianness": "BE",
+            "description": "In drops (1 XAH = 1,000,000 drops). Stored as an 8-byte big-endian integer, not a serialized NativeAmount. Amounts moved into this counter still sit in the DAO balance until cbak() settles the emitted payment."
+          }
+        ]
+      },
+      {
+        "name": "Last withdraw time",
+        "description": "DAO_WDLAST (v0.1): time of the last successful admin WITHDRAW, 8-byte big-endian unix seconds. Absent before the first withdraw. The next withdraw is allowed at this time + 2592000 s. Payout writes it before the emit and puts the old value back (kept in the E record id field) when the WITHDRAW fails or is recovered. A WITHDRAW takes at most 20 percent of the free balance.",
+        "selector": [
+          {
+            "type": "VarString",
+            "label": "Key",
+            "byteLength": 10,
+            "pattern": "DAO_WDLAST",
+            "patternEncoding": "ascii",
+            "exclude": true
+          },
+          {
+            "type": "Null",
+            "label": "Padding",
+            "byteLength": 22,
+            "exclude": true
+          }
+        ],
+        "data": [
+          {
+            "type": "UInt64",
+            "label": "Time",
+            "endianness": "BE",
+            "description": "Unix seconds, stored as an 8-byte big-endian integer."
+          }
+        ]
+      },
+      {
+        "name": "Pending emits",
+        "description": "One 50-byte record per in-flight emitted payment, for cbak() settlement and RECOVER. Key: E + the first 31 bytes of the emitted transaction hash. Value: kind (1=CLAIM, 2=REFUND (written by slot 4 and slot 5), 3=WITHDRAW, 4=ADMREF, 5=OWED pull) + 8-byte proposal ID (kind 3 holds the previous DAO_WDLAST here in v0.1, 0 for kind 5) + 20-byte receiver + 8-byte gross drops + 8-byte emit fee drops + 4-byte LastLedgerSequence + 1-byte slot (v0.1, ID & 63, 0xFF for kinds 3 and 5). Stays in the main namespace.",
+        "selector": [
+          {
+            "type": "VarString",
+            "label": "Prefix",
+            "byteLength": 1,
+            "pattern": "E",
+            "patternEncoding": "ascii",
+            "exclude": true
+          },
+          {
+            "type": "Blob",
+            "label": "Emitted tx hash (first 31 bytes)",
+            "byteLength": 31,
+            "description": "First 31 bytes of the 32-byte emitted transaction hash."
+          }
+        ],
+        "data": [
+          {
+            "type": "UInt8",
+            "label": "Kind",
+            "description": "1 = CLAIM, 2 = REFUND, 3 = WITHDRAW, 4 = ADMREF, 5 = OWED pull."
+          },
+          {
+            "type": "UInt64",
+            "label": "Proposal ID",
+            "endianness": "BE",
+            "description": "Proposal ID for kinds 1, 2 and 4. 0 for kinds 3 and 5."
+          },
+          {
+            "type": "AccountID",
+            "label": "Receiver"
+          },
+          {
+            "type": "UInt64",
+            "label": "Gross",
+            "endianness": "BE",
+            "description": "In drops (1 XAH = 1,000,000 drops). Stored as an 8-byte big-endian integer, not a serialized NativeAmount. Gross amount reserved in DAO_PENDING, before the emit fee is taken out of the payment."
+          },
+          {
+            "type": "UInt64",
+            "label": "Fee",
+            "endianness": "BE",
+            "description": "In drops (1 XAH = 1,000,000 drops). Stored as an 8-byte big-endian integer, not a serialized NativeAmount. Emit fee taken from the payment. A tec failure restores gross - fee."
+          },
+          {
+            "type": "UInt32",
+            "label": "LastLedgerSequence",
+            "endianness": "BE",
+            "description": "LastLedgerSequence of the emitted payment. RECOVER is allowed once the ledger is past this + 2."
+          },
+          {
+            "type": "UInt8",
+            "label": "Slot",
+            "description": "v0.1: ID & 63 for kinds 1, 2 and 4, 0xFF for kinds 3 and 5."
+          }
+        ]
+      },
+      {
+        "name": "Proposal emits in flight",
+        "description": "v0.1: in namespace PRPnn (nn = ID & 63). PND_: number of emitted CLAIM or REFUND payments for this proposal that have not been settled by cbak() or RECOVER yet. Payout increments it on emit and deletes it when it reaches zero. Auto-clean and PRUNE wait until it is gone.",
+        "selector": [
+          {
+            "type": "UInt64",
+            "label": "Proposal ID",
+            "endianness": "BE",
+            "description": "Proposal ID = (creation count << 6) | slot. The low 6 bits are the slot number nn of the namespace PRPnn. Its first byte is always zero, which keeps it apart from the ASCII keys of the main namespace.",
+            "patternRegex": "^00[0-9A-F]{14}$",
+            "patternEncoding": "hex"
+          },
+          {
+            "type": "VarString",
+            "label": "Kind",
+            "byteLength": 1,
+            "pattern": "P",
+            "patternEncoding": "ascii",
+            "exclude": true
+          },
+          {
+            "type": "VarString",
+            "label": "Field",
+            "byteLength": 4,
+            "pattern": "PND_",
+            "patternEncoding": "ascii",
+            "exclude": true
+          },
+          {
+            "type": "Null",
+            "label": "Padding",
+            "byteLength": 19,
+            "exclude": true
+          }
+        ],
+        "data": [
+          {
+            "type": "UInt64",
+            "label": "In flight",
+            "endianness": "BE",
+            "description": "Count of unsettled emits for this proposal."
+          }
+        ]
+      },
+      {
+        "name": "Claim payout failures",
+        "description": "v0.1: in namespace PRPnn (nn = ID & 63). FAIL: number of receiver caused tec results for this proposal's CLAIM payout. Key: 8-byte proposal id + 'P' + 'FAIL' + 19 zero bytes (PKEY). Written by Payout cbak() on a CLAIM tec (never on an expired emit or RECOVER). At 3 the claim deadline CDL_ is set to now so funders can refund. Deleted with the proposal metadata by the cbak() auto-clean and PRUNE ID.",
+        "selector": [
+          {
+            "type": "UInt64",
+            "label": "Proposal ID",
+            "endianness": "BE",
+            "description": "Proposal ID = (creation count << 6) | slot. The low 6 bits are the slot number nn of the namespace PRPnn. Its first byte is always zero, which keeps it apart from the ASCII keys of the main namespace.",
+            "patternRegex": "^00[0-9A-F]{14}$",
+            "patternEncoding": "hex"
+          },
+          {
+            "type": "VarString",
+            "label": "Kind",
+            "byteLength": 1,
+            "pattern": "P",
+            "patternEncoding": "ascii",
+            "exclude": true
+          },
+          {
+            "type": "VarString",
+            "label": "Field",
+            "byteLength": 4,
+            "pattern": "FAIL",
+            "patternEncoding": "ascii",
+            "exclude": true
+          },
+          {
+            "type": "Null",
+            "label": "Padding",
+            "byteLength": 19,
+            "exclude": true
+          }
+        ],
+        "data": [
+          {
+            "type": "UInt64",
+            "label": "Failures",
+            "endianness": "BE",
+            "description": "CLAIM tec count, 8-byte big-endian. 3 closes the claim window."
+          }
+        ]
+      },
+      {
+        "name": "Owed total",
+        "description": "DAO_OWED (v0.1): sum of every OWE: balance. Always part of DAO_LOCKED, so WITHDRAW can never take it.",
+        "selector": [
+          {
+            "type": "VarString",
+            "label": "Key",
+            "byteLength": 8,
+            "pattern": "DAO_OWED",
+            "patternEncoding": "ascii",
+            "exclude": true
+          },
+          {
+            "type": "Null",
+            "label": "Padding",
+            "byteLength": 24,
+            "exclude": true
+          }
+        ],
+        "data": [
+          {
+            "type": "UInt64",
+            "label": "Owed",
+            "endianness": "BE",
+            "description": "In drops (1 XAH = 1,000,000 drops). Stored as an 8-byte big-endian integer, not a serialized NativeAmount."
+          }
+        ]
+      },
+      {
+        "name": "Owed balances",
+        "description": "OWE: + account (v0.1): XAH moved out of a proposal by ESCROW or an ADMREF that could not pay, or kept after a failed OWED pull or an E record whose slot no longer holds the proposal. Only the owner can pull it with OWED.",
+        "selector": [
+          {
+            "type": "VarString",
+            "label": "Prefix",
+            "byteLength": 4,
+            "pattern": "OWE:",
+            "patternEncoding": "ascii",
+            "exclude": true
+          },
+          {
+            "type": "AccountID",
+            "label": "Account"
+          },
+          {
+            "type": "Null",
+            "label": "Padding",
+            "byteLength": 8,
+            "exclude": true
+          }
+        ],
+        "data": [
+          {
+            "type": "UInt64",
+            "label": "Owed",
+            "endianness": "BE",
+            "description": "In drops (1 XAH = 1,000,000 drops). Stored as an 8-byte big-endian integer, not a serialized NativeAmount."
+          }
+        ]
+      },
+      {
+        "name": "Payouts in flight",
+        "description": "DAO_INFLIGHT (v0.1, zero namespace, 8 bytes): payouts emitted and not yet settled. Slot 4 adds one per payout emit and removes one in cbak.",
+        "selector": [
+          {
+            "type": "VarString",
+            "label": "Key",
+            "byteLength": 12,
+            "pattern": "DAO_INFLIGHT",
+            "patternEncoding": "ascii",
+            "exclude": true
+          },
+          {
+            "type": "Null",
+            "label": "Padding",
+            "byteLength": 20,
+            "exclude": true
+          }
+        ],
+        "data": [
+          {
+            "type": "UInt64",
+            "label": "Count",
+            "endianness": "BE",
+            "description": "Payouts in flight"
+          }
+        ]
+      }
+    ]
+  }
+}

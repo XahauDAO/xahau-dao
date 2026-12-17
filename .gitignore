@@ -1,0 +1,32 @@
+# Xahau DAO hookchain v0.1. Author: @Handy_4ndy
+
+# Backups
+*.bak
+*.bak_*
+
+# Secrets
+*.seed
+secrets/
+*_secrets/
+.env
+.env.*
+*.pem
+*.key
+
+# OS and editor clutter
+.DS_Store
+Thumbs.db
+desktop.ini
+.vscode/
+.idea/
+*.swp
+*~
+
+# Build intermediates and logs
+*.o
+*.bc
+*.log
+__pycache__/
+
+# Build output
+build/

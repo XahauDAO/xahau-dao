@@ -1,0 +1,12 @@
+slot,hook,function,guard_wce
+6,dao_autoclaim,cbak,9
+6,dao_autoclaim,hook,22293
+1,dao_subscription,cbak,2275
+1,dao_subscription,hook,17860
+4,dao_payout,cbak,15082
+4,dao_payout,hook,21140
+5,dao_refund,cbak,5886
+5,dao_refund,hook,46022
+0,dao_router,hook,1246
+2,dao_propose,hook,13238
+3,dao_vote,hook,6274

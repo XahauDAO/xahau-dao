@@ -1,0 +1,194 @@
+[
+  {
+    "name": "Rewards round",
+    "description": "RND (v0.1, RWD namespace, 144 bytes): the reward round record. Written by slot 6 only. Any other length reads as IDLE. DAO_LOCKED includes LEFT + INFA + INFB + CARRY.",
+    "selector": [
+      {
+        "type": "VarString",
+        "label": "Key",
+        "byteLength": 3,
+        "pattern": "RND",
+        "patternEncoding": "ascii",
+        "exclude": true
+      },
+      {
+        "type": "Null",
+        "label": "Padding",
+        "byteLength": 29,
+        "exclude": true
+      }
+    ],
+    "data": [
+      {
+        "type": "UInt8",
+        "label": "ST",
+        "description": "Round state: 0 IDLE, 1 OPEN, 2 CLOSING, 3 COUNTING"
+      },
+      {
+        "type": "UInt8",
+        "label": "WAITS",
+        "description": "Firings that waited for money in this round"
+      },
+      {
+        "type": "UInt8",
+        "label": "TRIES",
+        "description": "Claim retries"
+      },
+      {
+        "type": "UInt8",
+        "label": "CLST",
+        "description": "Claim state: 0 none, 1 mint expected, 2 seen"
+      },
+      {
+        "type": "UInt32",
+        "label": "RID",
+        "endianness": "BE",
+        "description": "Round number"
+      },
+      {
+        "type": "UInt32",
+        "label": "N",
+        "endianness": "BE",
+        "description": "List length at the snapshot"
+      },
+      {
+        "type": "UInt32",
+        "label": "CUR",
+        "endianness": "BE",
+        "description": "Cursor (next list position)"
+      },
+      {
+        "type": "UInt64",
+        "label": "T",
+        "endianness": "BE",
+        "description": "Snapshot time, Unix seconds"
+      },
+      {
+        "type": "UInt64",
+        "label": "SHARE",
+        "endianness": "BE",
+        "description": "Drops per counted subscriber"
+      },
+      {
+        "type": "UInt64",
+        "label": "POOL",
+        "endianness": "BE",
+        "description": "Subscriber pool of this round, drops"
+      },
+      {
+        "type": "UInt64",
+        "label": "LEFT",
+        "endianness": "BE",
+        "description": "Pool not yet paid, drops (locked)"
+      },
+      {
+        "type": "UInt64",
+        "label": "INFA",
+        "endianness": "BE",
+        "description": "Batch A in flight, drops (locked)"
+      },
+      {
+        "type": "UInt32",
+        "label": "SEQA",
+        "endianness": "BE",
+        "description": "Ledger seq of batch A"
+      },
+      {
+        "type": "UInt32",
+        "label": "LASTRUN",
+        "endianness": "BE",
+        "description": "Ripple time of the last firing"
+      },
+      {
+        "type": "UInt64",
+        "label": "CARRY",
+        "endianness": "BE",
+        "description": "Carried to the next round, drops (locked)"
+      },
+      {
+        "type": "UInt64",
+        "label": "BUDGET",
+        "endianness": "BE",
+        "description": "DAO part of rewards for round costs, drops"
+      },
+      {
+        "type": "UInt32",
+        "label": "PAID",
+        "endianness": "BE",
+        "description": "Subscribers paid"
+      },
+      {
+        "type": "UInt32",
+        "label": "SKIPN",
+        "endianness": "BE",
+        "description": "Positions skipped (not active)"
+      },
+      {
+        "type": "UInt32",
+        "label": "SKIPD",
+        "endianness": "BE",
+        "description": "Counted subscribers skipped at pay time"
+      },
+      {
+        "type": "UInt32",
+        "label": "ACLAST",
+        "endianness": "BE",
+        "description": "Ripple time of the last claim emit"
+      },
+      {
+        "type": "UInt64",
+        "label": "INFB",
+        "endianness": "BE",
+        "description": "Batch B in flight, drops (locked)"
+      },
+      {
+        "type": "UInt32",
+        "label": "SEQB",
+        "endianness": "BE",
+        "description": "Ledger seq of batch B"
+      },
+      {
+        "type": "UInt32",
+        "label": "ACTIVE",
+        "endianness": "BE",
+        "description": "Active subscribers counted"
+      },
+      {
+        "type": "UInt64",
+        "label": "CLFEE",
+        "endianness": "BE",
+        "description": "Fee of the last claim, drops"
+      },
+      {
+        "type": "UInt32",
+        "label": "MISSED",
+        "endianness": "BE",
+        "description": "Rewards missed or unreadable"
+      },
+      {
+        "type": "UInt32",
+        "label": "Reserved",
+        "endianness": "BE",
+        "description": "Zero"
+      },
+      {
+        "type": "UInt64",
+        "label": "TA",
+        "endianness": "BE",
+        "description": "Age cutoff: T - MINAGE, Unix seconds"
+      },
+      {
+        "type": "UInt32",
+        "label": "RTCL",
+        "endianness": "BE",
+        "description": "RewardTime seen at the last claim"
+      },
+      {
+        "type": "UInt32",
+        "label": "Reserved",
+        "endianness": "BE",
+        "description": "Zero"
+      }
+    ]
+  }
+]

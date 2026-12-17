@@ -1,0 +1,664 @@
+[
+  {
+    "name": "Proposal count",
+    "description": "DAO_COUNT: proposals created so far. v0.1: the ID of a new proposal is (DAO_COUNT after the increment << 6) | slot, so the first proposal on a fresh host is ID 64.",
+    "selector": [
+      {
+        "type": "VarString",
+        "label": "Key",
+        "byteLength": 9,
+        "pattern": "DAO_COUNT",
+        "patternEncoding": "ascii",
+        "exclude": true
+      },
+      {
+        "type": "Null",
+        "label": "Padding",
+        "byteLength": 23,
+        "exclude": true
+      }
+    ],
+    "data": [
+      {
+        "type": "UInt64",
+        "label": "Count",
+        "endianness": "BE",
+        "description": "Highest proposal id issued so far. The next create uses Count + 1."
+      }
+    ]
+  },
+  {
+    "name": "Total contributed",
+    "description": "DAO_TOTAL: lifetime XAH paid in to create or fund proposals. Written by Propose. Not reduced on payout or refund (those move DAO_LOCKED and AMT_ / S instead).",
+    "selector": [
+      {
+        "type": "VarString",
+        "label": "Key",
+        "byteLength": 9,
+        "pattern": "DAO_TOTAL",
+        "patternEncoding": "ascii",
+        "exclude": true
+      },
+      {
+        "type": "Null",
+        "label": "Padding",
+        "byteLength": 23,
+        "exclude": true
+      }
+    ],
+    "data": [
+      {
+        "type": "UInt64",
+        "label": "Total",
+        "endianness": "BE",
+        "description": "In drops (1 XAH = 1,000,000 drops). Stored as an 8-byte big-endian integer, not a serialized NativeAmount."
+      }
+    ]
+  },
+  {
+    "name": "Locked XAH",
+    "description": "DAO_LOCKED: XAH currently locked in open, approved or unpaid proposal pots. Propose adds to it on create and fund. Payout subtracts on CLAIM/REFUND and restores it in cbak() if the emitted payment fails. The projection lives here because Propose is the hook that first creates the key.",
+    "selector": [
+      {
+        "type": "VarString",
+        "label": "Key",
+        "byteLength": 10,
+        "pattern": "DAO_LOCKED",
+        "patternEncoding": "ascii",
+        "exclude": true
+      },
+      {
+        "type": "Null",
+        "label": "Padding",
+        "byteLength": 22,
+        "exclude": true
+      }
+    ],
+    "data": [
+      {
+        "type": "UInt64",
+        "label": "Locked",
+        "endianness": "BE",
+        "description": "In drops (1 XAH = 1,000,000 drops). Stored as an 8-byte big-endian integer, not a serialized NativeAmount. Unlocked XAH is balance minus DAO_LOCKED minus DAO_PENDING, and must still cover the live reserve."
+      }
+    ]
+  },
+  {
+    "name": "Proposal amount",
+    "description": "v0.1: in namespace PRPnn (nn = ID & 63). AMT_: XAH remaining in the proposal pot. Propose writes it on create and fund. Payout subtracts on CLAIM/REFUND and restores it in cbak() or RECOVER on emit failure. When a finished proposal reaches 0, cbak() auto-cleans its metadata (or PRUNE ID does it later).",
+    "selector": [
+      {
+        "type": "UInt64",
+        "label": "Proposal ID",
+        "endianness": "BE",
+        "description": "Proposal ID = (creation count << 6) | slot. The low 6 bits are the slot number nn of the namespace PRPnn. Its first byte is always zero, which keeps it apart from the ASCII keys of the main namespace.",
+        "patternRegex": "^00[0-9A-F]{14}$",
+        "patternEncoding": "hex"
+      },
+      {
+        "type": "VarString",
+        "label": "Kind",
+        "byteLength": 1,
+        "pattern": "P",
+        "patternEncoding": "ascii",
+        "exclude": true
+      },
+      {
+        "type": "VarString",
+        "label": "Field",
+        "byteLength": 4,
+        "pattern": "AMT_",
+        "patternEncoding": "ascii",
+        "exclude": true
+      },
+      {
+        "type": "Null",
+        "label": "Padding",
+        "byteLength": 19,
+        "exclude": true
+      }
+    ],
+    "data": [
+      {
+        "type": "UInt64",
+        "label": "Amount",
+        "endianness": "BE",
+        "description": "In drops (1 XAH = 1,000,000 drops). Stored as an 8-byte big-endian integer, not a serialized NativeAmount."
+      }
+    ]
+  },
+  {
+    "name": "Proposal creator",
+    "description": "v0.1: in namespace PRPnn (nn = ID & 63). CRE_: 20-byte account that created the proposal. Written by Propose at create time and not changed later.",
+    "selector": [
+      {
+        "type": "UInt64",
+        "label": "Proposal ID",
+        "endianness": "BE",
+        "description": "Proposal ID = (creation count << 6) | slot. The low 6 bits are the slot number nn of the namespace PRPnn. Its first byte is always zero, which keeps it apart from the ASCII keys of the main namespace.",
+        "patternRegex": "^00[0-9A-F]{14}$",
+        "patternEncoding": "hex"
+      },
+      {
+        "type": "VarString",
+        "label": "Kind",
+        "byteLength": 1,
+        "pattern": "P",
+        "patternEncoding": "ascii",
+        "exclude": true
+      },
+      {
+        "type": "VarString",
+        "label": "Field",
+        "byteLength": 4,
+        "pattern": "CRE_",
+        "patternEncoding": "ascii",
+        "exclude": true
+      },
+      {
+        "type": "Null",
+        "label": "Padding",
+        "byteLength": 19,
+        "exclude": true
+      }
+    ],
+    "data": [
+      {
+        "type": "AccountID",
+        "label": "Creator"
+      }
+    ]
+  },
+  {
+    "name": "Proposal task",
+    "description": "v0.1: in namespace PRPnn (nn = ID & 63). TSK_: task reference supplied as the TASK otxn param on create (1 to 256 bytes). Written by Propose. Length equals the value length.",
+    "selector": [
+      {
+        "type": "UInt64",
+        "label": "Proposal ID",
+        "endianness": "BE",
+        "description": "Proposal ID = (creation count << 6) | slot. The low 6 bits are the slot number nn of the namespace PRPnn. Its first byte is always zero, which keeps it apart from the ASCII keys of the main namespace.",
+        "patternRegex": "^00[0-9A-F]{14}$",
+        "patternEncoding": "hex"
+      },
+      {
+        "type": "VarString",
+        "label": "Kind",
+        "byteLength": 1,
+        "pattern": "P",
+        "patternEncoding": "ascii",
+        "exclude": true
+      },
+      {
+        "type": "VarString",
+        "label": "Field",
+        "byteLength": 4,
+        "pattern": "TSK_",
+        "patternEncoding": "ascii",
+        "exclude": true
+      },
+      {
+        "type": "Null",
+        "label": "Padding",
+        "byteLength": 19,
+        "exclude": true
+      }
+    ],
+    "data": [
+      {
+        "type": "VarString",
+        "label": "Task",
+        "description": "1 to 256 bytes, as stored. No fixed width: this segment takes the rest of the value."
+      }
+    ]
+  },
+  {
+    "name": "Proposal deadline",
+    "description": "v0.1: in namespace PRPnn (nn = ID & 63). DLN_: Unix expiry of the proposal (create time + DUR, DUR at least DAO_MIN_DUR in v0.1). Written by Propose at create time. After this, Vote refuses SUBMIT/VOTE, and Payout allows REFUND of a still-open proposal.",
+    "selector": [
+      {
+        "type": "UInt64",
+        "label": "Proposal ID",
+        "endianness": "BE",
+        "description": "Proposal ID = (creation count << 6) | slot. The low 6 bits are the slot number nn of the namespace PRPnn. Its first byte is always zero, which keeps it apart from the ASCII keys of the main namespace.",
+        "patternRegex": "^00[0-9A-F]{14}$",
+        "patternEncoding": "hex"
+      },
+      {
+        "type": "VarString",
+        "label": "Kind",
+        "byteLength": 1,
+        "pattern": "P",
+        "patternEncoding": "ascii",
+        "exclude": true
+      },
+      {
+        "type": "VarString",
+        "label": "Field",
+        "byteLength": 4,
+        "pattern": "DLN_",
+        "patternEncoding": "ascii",
+        "exclude": true
+      },
+      {
+        "type": "Null",
+        "label": "Padding",
+        "byteLength": 19,
+        "exclude": true
+      }
+    ],
+    "data": [
+      {
+        "type": "UInt64",
+        "label": "Deadline",
+        "endianness": "BE",
+        "description": "Unix seconds since 1970-01-01 UTC. Stored as an 8-byte big-endian integer. The explorer Timestamp type is 4 bytes, so this column is a number, not a rendered date."
+      }
+    ]
+  },
+  {
+    "name": "Proposal claim window length",
+    "description": "v0.1: in namespace PRPnn (nn = ID & 63). CLW_: claim-window length locked in when Propose creates the proposal (CLAIM_WIN param, else DAO_CLMWIN, else 7 days, and never below DAO_MIN_CLW in v0.1). Vote reads it when a vote passes and writes CDL_ = now + CLW_.",
+    "selector": [
+      {
+        "type": "UInt64",
+        "label": "Proposal ID",
+        "endianness": "BE",
+        "description": "Proposal ID = (creation count << 6) | slot. The low 6 bits are the slot number nn of the namespace PRPnn. Its first byte is always zero, which keeps it apart from the ASCII keys of the main namespace.",
+        "patternRegex": "^00[0-9A-F]{14}$",
+        "patternEncoding": "hex"
+      },
+      {
+        "type": "VarString",
+        "label": "Kind",
+        "byteLength": 1,
+        "pattern": "P",
+        "patternEncoding": "ascii",
+        "exclude": true
+      },
+      {
+        "type": "VarString",
+        "label": "Field",
+        "byteLength": 4,
+        "pattern": "CLW_",
+        "patternEncoding": "ascii",
+        "exclude": true
+      },
+      {
+        "type": "Null",
+        "label": "Padding",
+        "byteLength": 19,
+        "exclude": true
+      }
+    ],
+    "data": [
+      {
+        "type": "UInt64",
+        "label": "Claim window",
+        "endianness": "BE",
+        "description": "Length in seconds (1 second to 1 year), 8-byte big-endian. Locked in at create time."
+      }
+    ]
+  },
+  {
+    "name": "Proposal pass threshold",
+    "description": "v0.1: in namespace PRPnn (nn = ID & 63). THR_: pass threshold locked in by Propose at create time (THRESH param, else DAO_THRESH, else 51). Vote uses it as: votes * 100 >= pot * threshold.",
+    "selector": [
+      {
+        "type": "UInt64",
+        "label": "Proposal ID",
+        "endianness": "BE",
+        "description": "Proposal ID = (creation count << 6) | slot. The low 6 bits are the slot number nn of the namespace PRPnn. Its first byte is always zero, which keeps it apart from the ASCII keys of the main namespace.",
+        "patternRegex": "^00[0-9A-F]{14}$",
+        "patternEncoding": "hex"
+      },
+      {
+        "type": "VarString",
+        "label": "Kind",
+        "byteLength": 1,
+        "pattern": "P",
+        "patternEncoding": "ascii",
+        "exclude": true
+      },
+      {
+        "type": "VarString",
+        "label": "Field",
+        "byteLength": 4,
+        "pattern": "THR_",
+        "patternEncoding": "ascii",
+        "exclude": true
+      },
+      {
+        "type": "Null",
+        "label": "Padding",
+        "byteLength": 19,
+        "exclude": true
+      }
+    ],
+    "data": [
+      {
+        "type": "UInt8",
+        "label": "Threshold",
+        "description": "Percent, 10 to 100, locked in at create time."
+      }
+    ]
+  },
+  {
+    "name": "Proposal open to outside funding",
+    "description": "v0.1: in namespace PRPnn (nn = ID & 63). OPN_: 1-byte flag written by Propose at create time from the OPEN param (default 1). Propose fund refuses a non-creator when this is not 1.",
+    "selector": [
+      {
+        "type": "UInt64",
+        "label": "Proposal ID",
+        "endianness": "BE",
+        "description": "Proposal ID = (creation count << 6) | slot. The low 6 bits are the slot number nn of the namespace PRPnn. Its first byte is always zero, which keeps it apart from the ASCII keys of the main namespace.",
+        "patternRegex": "^00[0-9A-F]{14}$",
+        "patternEncoding": "hex"
+      },
+      {
+        "type": "VarString",
+        "label": "Kind",
+        "byteLength": 1,
+        "pattern": "P",
+        "patternEncoding": "ascii",
+        "exclude": true
+      },
+      {
+        "type": "VarString",
+        "label": "Field",
+        "byteLength": 4,
+        "pattern": "OPN_",
+        "patternEncoding": "ascii",
+        "exclude": true
+      },
+      {
+        "type": "Null",
+        "label": "Padding",
+        "byteLength": 19,
+        "exclude": true
+      }
+    ],
+    "data": [
+      {
+        "type": "UInt8",
+        "label": "Open",
+        "description": "1 = anyone may fund, 0 = only the creator may add weight. Default 1 if OPEN is omitted."
+      }
+    ]
+  },
+  {
+    "name": "Proposal cancellable",
+    "description": "v0.1: in namespace PRPnn (nn = ID & 63). CNC_: 1-byte flag written by Propose at create time from the CANCEL param (default 0). Vote CANCEL requires this to be 1, the sender to be the creator, status open, and the voted weight VOTW below 10 percent of AMT_ (v0.1).",
+    "selector": [
+      {
+        "type": "UInt64",
+        "label": "Proposal ID",
+        "endianness": "BE",
+        "description": "Proposal ID = (creation count << 6) | slot. The low 6 bits are the slot number nn of the namespace PRPnn. Its first byte is always zero, which keeps it apart from the ASCII keys of the main namespace.",
+        "patternRegex": "^00[0-9A-F]{14}$",
+        "patternEncoding": "hex"
+      },
+      {
+        "type": "VarString",
+        "label": "Kind",
+        "byteLength": 1,
+        "pattern": "P",
+        "patternEncoding": "ascii",
+        "exclude": true
+      },
+      {
+        "type": "VarString",
+        "label": "Field",
+        "byteLength": 4,
+        "pattern": "CNC_",
+        "patternEncoding": "ascii",
+        "exclude": true
+      },
+      {
+        "type": "Null",
+        "label": "Padding",
+        "byteLength": 19,
+        "exclude": true
+      }
+    ],
+    "data": [
+      {
+        "type": "UInt8",
+        "label": "Cancellable",
+        "description": "1 = the creator may CANCEL while the proposal is open and has no claims, 0 = not cancellable. Default 0 if CANCEL is omitted."
+      }
+    ]
+  },
+  {
+    "name": "Proposal status",
+    "description": "v0.1: in namespace PRPnn (nn = ID & 63). ST__: 1-byte status. Propose creates it as 0. Vote sets 3 on CANCEL and 1 when a vote passes. Payout sets 2 on a successful CLAIM, and cbak() or RECOVER sets 1 again if that emit failed. v0.1: Payout ADMREF sets 4 (frozen by an admin refund, not on a paid proposal). Deleted with the rest of the proposal metadata once a finished proposal is empty (cbak() auto-clean or PRUNE ID).",
+    "selector": [
+      {
+        "type": "UInt64",
+        "label": "Proposal ID",
+        "endianness": "BE",
+        "description": "Proposal ID = (creation count << 6) | slot. The low 6 bits are the slot number nn of the namespace PRPnn. Its first byte is always zero, which keeps it apart from the ASCII keys of the main namespace.",
+        "patternRegex": "^00[0-9A-F]{14}$",
+        "patternEncoding": "hex"
+      },
+      {
+        "type": "VarString",
+        "label": "Kind",
+        "byteLength": 1,
+        "pattern": "P",
+        "patternEncoding": "ascii",
+        "exclude": true
+      },
+      {
+        "type": "VarString",
+        "label": "Field",
+        "byteLength": 4,
+        "pattern": "ST__",
+        "patternEncoding": "ascii",
+        "exclude": true
+      },
+      {
+        "type": "Null",
+        "label": "Padding",
+        "byteLength": 19,
+        "exclude": true
+      }
+    ],
+    "data": [
+      {
+        "type": "UInt8",
+        "label": "Status",
+        "description": "0 = open, 1 = approved (claim window running), 2 = paid, 3 = canceled, 4 = admin refund (frozen, v0.1)."
+      }
+    ]
+  },
+  {
+    "name": "Stakes",
+    "description": "v0.1: in namespace PRPnn (nn = ID & 63). S: a contributor's XAH stake (vote weight) on one proposal. Key: 8-byte proposal id + 'S' + 20-byte account + 3 zero bytes (AKEY). Written by Propose on create and fund. Payout deletes it on REFUND and restores it in cbak() or RECOVER if a refund emit fails. REFUND pays the smaller of S and AMT_.",
+    "selector": [
+      {
+        "type": "UInt64",
+        "label": "Proposal ID",
+        "endianness": "BE",
+        "description": "Proposal ID = (creation count << 6) | slot. The low 6 bits are the slot number nn of the namespace PRPnn. Its first byte is always zero, which keeps it apart from the ASCII keys of the main namespace.",
+        "patternRegex": "^00[0-9A-F]{14}$",
+        "patternEncoding": "hex"
+      },
+      {
+        "type": "VarString",
+        "label": "Tag",
+        "byteLength": 1,
+        "pattern": "S",
+        "patternEncoding": "ascii",
+        "exclude": true
+      },
+      {
+        "type": "AccountID",
+        "label": "Contributor"
+      },
+      {
+        "type": "Null",
+        "label": "Padding",
+        "byteLength": 3,
+        "exclude": true
+      }
+    ],
+    "data": [
+      {
+        "type": "UInt64",
+        "label": "Stake",
+        "endianness": "BE",
+        "description": "In drops (1 XAH = 1,000,000 drops). Stored as an 8-byte big-endian integer, not a serialized NativeAmount."
+      }
+    ]
+  },
+  {
+    "name": "Proposal slots",
+    "description": "DAO_SLOTS (v0.1): 16 bytes. Bit n of USED is set while slot n holds a proposal (live or retired but not freed). Bit n of RETIRED is set once that proposal is finished and its fields are deleted. A slot is freed (both bits clear) only by PRUNE P4 or SLOTFIX.",
+    "selector": [
+      {
+        "type": "VarString",
+        "label": "Key",
+        "byteLength": 9,
+        "pattern": "DAO_SLOTS",
+        "patternEncoding": "ascii",
+        "exclude": true
+      },
+      {
+        "type": "Null",
+        "label": "Padding",
+        "byteLength": 23,
+        "exclude": true
+      }
+    ],
+    "data": [
+      {
+        "type": "UInt64",
+        "label": "USED",
+        "endianness": "BE"
+      },
+      {
+        "type": "UInt64",
+        "label": "RETIRED",
+        "endianness": "BE"
+      }
+    ]
+  },
+  {
+    "name": "Slot records",
+    "description": "SLOT + 1-byte slot (v0.1): which proposal holds the slot and who created it. Written at create, deleted when the slot is freed.",
+    "selector": [
+      {
+        "type": "VarString",
+        "label": "Prefix",
+        "byteLength": 4,
+        "pattern": "SLOT",
+        "patternEncoding": "ascii",
+        "exclude": true
+      },
+      {
+        "type": "UInt8",
+        "label": "Slot"
+      },
+      {
+        "type": "Null",
+        "label": "Padding",
+        "byteLength": 27,
+        "exclude": true
+      }
+    ],
+    "data": [
+      {
+        "type": "UInt64",
+        "label": "Proposal ID",
+        "endianness": "BE"
+      },
+      {
+        "type": "AccountID",
+        "label": "Creator"
+      }
+    ]
+  },
+  {
+    "name": "Creator live proposals",
+    "description": "CRT: + creator (v0.1): number of live (USED and not RETIRED) proposals of the creator. Propose adds 1 at create, Payout subtracts 1 at retire (never at free). Deleted at 0.",
+    "selector": [
+      {
+        "type": "VarString",
+        "label": "Prefix",
+        "byteLength": 4,
+        "pattern": "CRT:",
+        "patternEncoding": "ascii",
+        "exclude": true
+      },
+      {
+        "type": "AccountID",
+        "label": "Account"
+      },
+      {
+        "type": "Null",
+        "label": "Padding",
+        "byteLength": 8,
+        "exclude": true
+      }
+    ],
+    "data": [
+      {
+        "type": "UInt8",
+        "label": "Live proposals"
+      }
+    ]
+  },
+  {
+    "name": "Funder list",
+    "description": "v0.1: in namespace PRPnn (nn = ID & 63). IDX0, IDX1, IDX2: the funder index, up to 12 accounts of 20 bytes per page, 30 funders at most. Propose writes it on create (the creator) and on each first stake. Slot 5 Refund reads it to refund every funder. Retire deletes it.",
+    "selector": [
+      {
+        "type": "UInt64",
+        "label": "Proposal ID",
+        "endianness": "BE",
+        "description": "Proposal ID = (creation count << 6) | slot. The low 6 bits are the slot number nn of the namespace PRPnn. Its first byte is always zero, which keeps it apart from the ASCII keys of the main namespace.",
+        "patternRegex": "^00[0-9A-F]{14}$",
+        "patternEncoding": "hex"
+      },
+      {
+        "type": "VarString",
+        "label": "Kind",
+        "byteLength": 1,
+        "pattern": "P",
+        "patternEncoding": "ascii",
+        "exclude": true
+      },
+      {
+        "type": "VarString",
+        "label": "Field",
+        "byteLength": 3,
+        "pattern": "IDX",
+        "patternEncoding": "ascii",
+        "exclude": true
+      },
+      {
+        "type": "VarString",
+        "label": "Page",
+        "byteLength": 1,
+        "patternRegex": "^[0-2]$",
+        "patternEncoding": "ascii",
+        "description": "Page 0, 1 or 2"
+      },
+      {
+        "type": "Null",
+        "label": "Padding",
+        "byteLength": 19,
+        "exclude": true
+      }
+    ],
+    "data": [
+      {
+        "type": "Hex",
+        "label": "Accounts",
+        "byteLength": 240,
+        "description": "1 to 12 account IDs of 20 bytes each, in funding order. Pages are full except the last one."
+      }
+    ]
+  }
+]

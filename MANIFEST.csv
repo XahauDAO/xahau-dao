@@ -1,0 +1,58 @@
+path,sha256,purpose
+.gitignore,ea5aa979386402ae89d928a48dfd003b72f27f8c287a97e04d76af86cf697b5a,"ignore rules for the public repo, including the build output folder"
+README.md,dc89fe1c674a2bb2a45212ebf8114a4d2a3c6edf855102532e13db286c4e4025,"overview, the chain, Testnet deployments, contents"
+abi/0_dao_router.hookStates.json,37517e5f3dc66819f61f5a7bb8ace1921282415f10551d2defa5c3eb0985b570,ABI hook state array for slot 0 router (explorer)
+abi/0_dao_router.manifest.json,3409ab8b1479fe1d25eae88551b2127df364d5bba7b416a7abdaf494a7845a4a,ABI manifest for slot 0 router (explorer)
+abi/1_dao_subscription.hookStates.json,24c0ddb2203220cf99ac16a7a9675ebd3edcfa60d07e02c2c497bbe60d53fe67,ABI hook state array for slot 1 subscription (explorer)
+abi/1_dao_subscription.manifest.json,e1a62b0f2ba9e68c427a75ef5255fe883ec156a5db8d9d37e3eac34eb2abec3c,ABI manifest for slot 1 subscription (explorer)
+abi/2_dao_propose.hookStates.json,bbf00c137b1967e21f43f48155270eaa754535742e382f55400dc03be73fc46e,ABI hook state array for slot 2 propose (explorer)
+abi/2_dao_propose.manifest.json,adb6bf9636cd86ec76f0e0425b49edb8f5f18a3131c3584dbb20b68984ed0d8e,ABI manifest for slot 2 propose (explorer)
+abi/3_dao_vote.hookStates.json,37065957002ab92e1b2a7cebd77dd89a9b0c890000ee67a41739b2c0aa81bcf1,ABI hook state array for slot 3 vote (explorer)
+abi/3_dao_vote.manifest.json,3ea6debceeb25d44daed401f01eeb3be2f4426e1c713a010ee45ecc200ddda99,ABI manifest for slot 3 vote (explorer)
+abi/4_dao_payout.hookStates.json,50757b1b89c9471085022016f21fec986933ff8bfe011b33a7ae66613b379699,ABI hook state array for slot 4 payout (explorer)
+abi/4_dao_payout.manifest.json,40634b66c3cf271af62d25ed46cc346c24120a81317ad80fc3d4aea7ed2dc87a,ABI manifest for slot 4 payout (explorer)
+abi/5_dao_refund.hookStates.json,37517e5f3dc66819f61f5a7bb8ace1921282415f10551d2defa5c3eb0985b570,ABI hook state array for slot 5 refund (explorer)
+abi/5_dao_refund.manifest.json,086aa69105c72b9379de366af120d6dda220f7d9cb173949b0a7d93bc80c20ff,ABI manifest for slot 5 refund (explorer)
+abi/6_dao_autoclaim.hookStates.json,4ab577ebf0e2ce3b5635b2d0a5bda99a3fcb2ce1a9869bae291005d9b3a186bc,ABI hook state array for slot 6 autoclaim (explorer)
+abi/6_dao_autoclaim.manifest.json,0798ac5aaaa33a4377a57143ea7af921fd7008bc0cd94080ca67732aa81f133b,ABI manifest for slot 6 autoclaim (explorer)
+abi/README.md,e6de119494d23d2d9097cbd9f1f7b9acb38ed2e15fe5279690ef5ad20203e87b,what the ABI files are and which hook each belongs to
+abi/proposal_namespace.hookStates.json,db6e064c11031972eca1fd1743f45bc2455fbd83048bc2f1e21be243357ae547,ABI hook state array for the Xahau DAO Proposal Namespace (explorer)
+abi/proposal_namespace.manifest.json,eebea95df9dae84ff7a7c0e20e4dcfe21d7e5009ab950e6a7d830538bf7a9dd6,ABI manifest for the Xahau DAO Proposal Namespace (explorer)
+build.sh,19495f9dfeed59d51154219cac4da8412a04d859063a81594209aac4f4e2db22,builds the 7 hooks and compares them with hooks/wasm/hashes.csv
+docs/ABI_REFERENCE.md,558320e22e02b565019de7bea27d68e33ec5d17e9efb502d5742539c43bc6686,"every action with parameters, amounts and results"
+docs/DEPLOYMENT.md,1dc9675d43ff924ebf2238a923aba52644f648d05592952f5058447365c5c4ad,the live Xahau Testnet host
+docs/INSTALL.md,ee9bab5ee5df2699d09a9188510935d8b6ab8211120fda7649827c71b6d963c9,"slot order, HookOn, HookCanEmit, flags, install params, slot 6 setup"
+docs/MESSAGES.md,58d7d433025097b7f4363e15d3124bc760faa1bdf926b5790dd2d8bb4583c066,every result message per hook
+docs/OVERVIEW.md,90d1b1dc3e7ba9de806ad131f4ad2bfc9685be567fdabbac6ead37002b12606e,the whole hookchain explained in order
+docs/REWARDS.md,67434615096987b6c09b2a18ba58221630210796d7bbea4df56bece47cb629d0,the monthly reward cycle of slot 6
+docs/STATE_REFERENCE.md,ab9e62a5727d0c434929177bce0af0713e750fd20ed8822d2e8fcce4cbe3f011,"every state key, namespace and layout"
+docs/hooks/0_router.md,88b8a444d91050f2544ecd1008c0e8fdee2c72b04cff4fae22deaff2b09d3d2e,hook page for slot 0 router
+docs/hooks/1_subscription.md,638b583cc68ed98ad4c592811c2860fdd7fd74e2d1044722f07416a4f1870156,hook page for slot 1 subscription
+docs/hooks/2_propose.md,ce1f688356f7fdcb492f108fac794b6312d7faf33bcae12a4cc5b58747b694a8,hook page for slot 2 propose
+docs/hooks/3_vote.md,19e86823da55764e6ccbd30bea2146ce53aefb7f1e97cb153387855125f97d24,hook page for slot 3 vote
+docs/hooks/4_payout.md,845e24fdb4ae8cc699c208f89fbee44eed4aa6f5a7f72a069f60a726c92025cd,hook page for slot 4 payout
+docs/hooks/5_refund.md,b66edc3accc53274791471bb9b3d94c43ed525ed13fc4139ba49cf02b753c056,hook page for slot 5 refund
+docs/hooks/6_autoclaim.md,38c17082c06d5f32952b91ec0a65cbb5cfdafbde8c53c3d9a7fcdd850c077424,hook page for slot 6 autoclaim
+hooks/include/dao_common.h,c8a0cfae0fa7c651fcc3c0b2fa59c8f80b5d952c9fd9adb9598cc538ecd4abfc,shared DAO header
+hooks/include/date.h,57f8fcd8d4aaa60b7c0f4f3d2a67324ff43e79d8e453b511367b65d18cdc03ec,hook API header needed to compile
+hooks/include/error.h,db8d4095ea21c08e50acb773e2c5d17efb02adec193440e5a214420884d83497,hook API header needed to compile
+hooks/include/extern.h,13d3b9fa7e2571bc3ee316415a63b5f17a21d0691ff3341c5b294c098d5e9693,hook API header needed to compile
+hooks/include/hookapi.h,a19a4ecc25ec4d1ac27d9434e612a89b8466124b604f0836be9a6a638e785161,hook API header needed to compile
+hooks/include/macro.h,15bc4b2ec0d5c4dcb0841b8940ebf29e93099166a2d448e23406f5ea446b7c7a,hook API header needed to compile
+hooks/include/sfcodes.h,a8dbf6676589633b7f217d5ebd417b3f046904c3d3929e09bdf4cdc0ffdf8d0c,hook API header needed to compile
+hooks/src/dao_autoclaim.c,29e7632cb07ea291ba0b6a569a2179d0d0daecb9e14a2882e457fd1fa68f6ac4,hook source dao_autoclaim
+hooks/src/dao_payout.c,686d314b627724839091053af237964b2a0cd01088cad3594de32eb15747d4a2,hook source dao_payout
+hooks/src/dao_propose.c,c05ddb51b11cbe1d2635acfa21c06b089b39aa77f1f1c6d2d339059d842ebe39,hook source dao_propose
+hooks/src/dao_refund.c,c378665202f5237208fd6121205b7974707291e975c6b279f4279a6805f0bfc7,hook source dao_refund
+hooks/src/dao_router.c,a8c02ee64bc498931953bd5805b815e414c91c3f79a464310159f7c8039ba606,hook source dao_router
+hooks/src/dao_subscription.c,bf12dd064d914b9159ab25d84d09e7b12dfddec2e9728b1b83afffae94a5d23a,hook source dao_subscription
+hooks/src/dao_vote.c,2106dd75ab7043725bf3ff07481a94e2684e814ec157ef0933aec3f731c70779,hook source dao_vote
+hooks/wasm/dao_autoclaim.wasm,3cad5f60eef9643bbeb590b2b0dc074f8fff8d6f696286260524b025c47cd5e3,compiled wasm dao_autoclaim
+hooks/wasm/dao_payout.wasm,2aa8635811af24f8e5d2eae78f92f620acb02b14da62569fcd0dcfc66b053bbb,compiled wasm dao_payout
+hooks/wasm/dao_propose.wasm,f6c5dddfcec7809ff19cbd029eae29067cd96352cdfc5d4714f82b637d73732a,compiled wasm dao_propose
+hooks/wasm/dao_refund.wasm,626c327307209e2900e0aaede4675815e4aa7a950384a574ba2668d6136070e2,compiled wasm dao_refund
+hooks/wasm/dao_router.wasm,c09cc7271ad683bba8f2f2d4826ee761c9e026445bc43cab43fcb5df232ade45,compiled wasm dao_router
+hooks/wasm/dao_subscription.wasm,8b96b2f302d25aa4418a0f63992dea28c68ea87e6353624b4e8ec9efee8ac95e,compiled wasm dao_subscription
+hooks/wasm/dao_vote.wasm,6801992c96220f1366ce9b09d3d331da62c46561470571b2e48ae20be748ac64,compiled wasm dao_vote
+hooks/wasm/hashes.csv,5faebe040432c5e65dbcfae06cde6db5861a7868508f3f643ae4a736c917ac40,"size, sha256 and HookHash of each wasm"
+hooks/wasm/wce.csv,7bafb0a76be44c9c00ec2fb73638172c20ad2a08df2c012984f6706b46801c08,guard worst case per exported function
